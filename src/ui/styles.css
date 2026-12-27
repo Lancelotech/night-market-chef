@@ -92,6 +92,27 @@ body {
   animation: bouncePop 0.35s ease;
 }
 
+.star-pill {
+  gap: 6px;
+}
+
+.star-track {
+  display: inline-block;
+  width: 44px;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(59, 33, 18, 0.22);
+  overflow: hidden;
+}
+
+.star-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #f59e0b, #fde047);
+  transition: width 0.25s ease;
+}
+
 .hud-btn {
   background: linear-gradient(180deg, #fffbeb, #fde68a);
   border: 2.5px solid var(--wood-mid);
@@ -1218,11 +1239,15 @@ body {
   }
 
   .hud-pill {
-    padding: 3px 7px;
-    font-size: 11px;
+    padding: 3px 6px;
+    font-size: 10.5px;
     border-width: 2px;
     gap: 3px;
     white-space: nowrap;
+  }
+
+  .star-track {
+    display: none;
   }
 
   .hud-btn {

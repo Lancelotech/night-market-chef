@@ -1,6 +1,6 @@
 export type Locale = 'he' | 'en';
 
-export type CustomerArchetype = 'fox' | 'grandma' | 'cyclist' | 'critic';
+export type CustomerArchetype = 'fox' | 'grandma' | 'cyclist' | 'critic' | 'shiba' | 'owl';
 
 export type DishId = 'shoyu-ramen' | 'spicy-ramen' | 'gyoza' | 'yakitori' | 'matcha' | 'takoyaki' | 'mochi';
 
@@ -108,6 +108,10 @@ export interface GameState {
   timeRemainingSec: number;
   readonly shiftDurationSec: number;
   coins: number; // persistent wallet across nights
+  bestNightCoins: number;
+  totalServed: number;
+  streakDays: number;
+  lastPlayedDate: string;
   nightCoins: number;
   nightTips: number;
   combo: number;

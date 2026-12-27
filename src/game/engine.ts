@@ -1,4 +1,5 @@
 import { TRANSLATIONS } from '../i18n/translations.js';
+import { computeUpdatedStreak, type SavedProgress } from './storage.js';
 import type {
   CustomerArchetype,
   CustomerSlot,
@@ -67,6 +68,10 @@ export function createInitialGameState(
     timeRemainingSec: 90,
     shiftDurationSec: 90,
     coins: 0,
+    bestNightCoins: 0,
+    totalServed: 0,
+    streakDays: 1,
+    lastPlayedDate: seed,
     nightCoins: 0,
     nightTips: 0,
     combo: 0,
@@ -110,6 +115,60 @@ export function createInitialGameState(
     rngState: hashSeed(`${seed}:day1`),
     dailyCriticSpawned: false,
   };
+}
+
+export function hydrateSavedProgress(state: GameState, saved: SavedProgress | null, todayUtc: string): void {
+  if (!saved) return;
+  state.day = saved.day;
+  state.coins = saved.coins;
+  state.upgrades = { ...saved.upgrades };
+  state.bestNightCoins = saved.bestNightCoins;
+  state.totalServed = saved.totalServed;
+  state.streakDays = computeUpdatedStreak(saved.lastPlayedDate, saved.streakDays, todayUtc);
+  state.lastPlayedDate = todayUtc;
+}
+
+export function extractSavedProgress(state: GameState, todayUtc: string): SavedProgress {
+  return {
+    version: 1,
+    day: state.day,
+    coins: state.coins,
+    upgrades: { ...state.upgrades },
+    bestNightCoins: Math.max(state.bestNightCoins, state.nightCoins),
+    totalServed: state.totalServed,
+    streakDays: computeUpdatedStreak(state.lastPlayedDate || null, state.streakDays, todayUtc),
+    lastPlayedDate: todayUtc,
+  };
+}
+
+export function getNightStarThresholds(day: number): readonly [number, number, number, number] {
+  // Scales gently from Night 1 -> Night 10 so upgrades feel impactful and 5★ stays exciting
+  const scale = 1 + Math.min(day - 1, 9) * 0.12;
+  return [
+    Math.round(140 * scale),
+    Math.round(280 * scale),
+    Math.round(440 * scale),
+    Math.round(620 * scale),
+  ];
+}
+
+export function getLiveStarProgress(state: GameState): {
+  stars: 1 | 2 | 3 | 4 | 5;
+  nextTarget: number | null;
+  pctToNext: number;
+} {
+  const [t2, t3, t4, t5] = getNightStarThresholds(state.day);
+  const c = state.nightCoins;
+  if (c >= t5) return { stars: 5, nextTarget: null, pctToNext: 100 };
+  if (c >= t4) return { stars: 4, nextTarget: t5, pctToNext: Math.round(((c - t4) / (t5 - t4)) * 100) };
+  if (c >= t3) return { stars: 3, nextTarget: t4, pctToNext: Math.round(((c - t3) / (t4 - t3)) * 100) };
+  if (c >= t2) return { stars: 2, nextTarget: t3, pctToNext: Math.round(((c - t2) / (t3 - t2)) * 100) };
+  return { stars: 1, nextTarget: t2, pctToNext: Math.min(100, Math.round((c / t2) * 100)) };
+}
+
+export function getNightThemeName(day: number, locale: Locale): string {
+  const list = TRANSLATIONS[locale].nightThemes;
+  return list[(Math.max(1, day) - 1) % list.length] ?? list[0]!;
 }
 
 export function startNightShift(state: GameState, locale: Locale): void {
@@ -234,8 +293,13 @@ export function spawnCustomerIntoSlot(state: GameState, slotIndex: number, local
     return customer;
   }
 
-  // Regular quirky Night Market guest
-  const regulars: CustomerArchetype[] = ['fox', 'grandma', 'cyclist'];
+  // Regular quirky Night Market guest (Shiba unlocks Night 2+, Owl unlocks Night 3+, or all in rotation)
+  const regulars: CustomerArchetype[] =
+    state.day >= 3
+      ? ['fox', 'grandma', 'cyclist', 'shiba', 'owl']
+      : state.day >= 2
+        ? ['fox', 'grandma', 'cyclist', 'shiba']
+        : ['fox', 'grandma', 'cyclist', 'shiba', 'owl'];
   const archetype = regulars[Math.floor(nextRand(state) * regulars.length)] ?? 'fox';
   const menu: DishId[] = state.upgrades['spicy-broth']
     ? ['shoyu-ramen', 'spicy-ramen', 'gyoza', 'yakitori', 'matcha', 'takoyaki', 'mochi']
@@ -662,6 +726,7 @@ export function serveCustomer(state: GameState, slotIndex: number, locale: Local
       customer.speechLine = TRANSLATIONS[locale].customers[customer.archetype].happy;
       customer.speechTimer = 1.25;
       state.customersServed += 1;
+      state.totalServed += 1;
     }
 
     return {
@@ -695,12 +760,8 @@ export function buyUpgrade(state: GameState, id: UpgradeId): boolean {
 }
 
 export function buildNightSummary(state: GameState): NightSummary {
-  let stars: 1 | 2 | 3 | 4 | 5 = 1;
-  if (state.nightCoins >= 620) stars = 5;
-  else if (state.nightCoins >= 440) stars = 4;
-  else if (state.nightCoins >= 280) stars = 3;
-  else if (state.nightCoins >= 140) stars = 2;
-
+  const { stars } = getLiveStarProgress(state);
+  state.bestNightCoins = Math.max(state.bestNightCoins, state.nightCoins);
   const beatRival = state.rival ? state.nightCoins > state.rival.coins : null;
 
   return {

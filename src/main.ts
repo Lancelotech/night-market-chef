@@ -9,6 +9,10 @@ import {
   buyUpgrade,
   createInitialGameState,
   discardTrayItem,
+  extractSavedProgress,
+  getLiveStarProgress,
+  getNightThemeName,
+  hydrateSavedProgress,
   queueWhatsAppVipOrder,
   ramenClear,
   ramenPlateToTray,
@@ -25,6 +29,7 @@ import {
   todaySeedString,
   UPGRADE_CATALOG,
 } from './game/engine.js';
+import { clearSavedProgress, loadSavedProgress, saveProgress } from './game/storage.js';
 import type { CustomerArchetype, DishId, FloatingFeedback, GameState, Locale, RamenTopping } from './game/types.js';
 import { TRANSLATIONS } from './i18n/translations.js';
 import {
@@ -57,6 +62,8 @@ const CUSTOMER_SPRITES: Record<CustomerArchetype, string> = {
   grandma: assetUrl('assets/customer-grandma.png'),
   cyclist: assetUrl('assets/customer-cyclist.png'),
   critic: assetUrl('assets/customer-critic.png'),
+  shiba: assetUrl('assets/customer-shiba.png'),
+  owl: assetUrl('assets/customer-owl.png'),
 };
 
 const TIP_JAR_SPRITE = assetUrl('assets/prop-tip-jar.png');
@@ -88,9 +95,16 @@ function publicAppBaseUrl(): string {
 const urlCtx = parseUrlContext(window.location.search);
 const initialSeed = urlCtx.seed ?? todaySeedString();
 const state: GameState = createInitialGameState(initialSeed, urlCtx.rival);
+hydrateSavedProgress(state, loadSavedProgress(), todaySeedString());
 if (urlCtx.incomingVipOrder) {
   queueWhatsAppVipOrder(state, urlCtx.incomingVipOrder.friendName, urlCtx.incomingVipOrder.items);
 }
+
+function persistState(): void {
+  saveProgress(extractSavedProgress(state, todaySeedString()));
+}
+
+let lastAnnouncedStars = 1;
 
 const alertPrefs = createDefaultAlertPrefs(todaySeedString());
 const floatingFeedbacks: FloatingFeedback[] = [];
@@ -352,25 +366,41 @@ function render(): void {
            <strong>🪙 $${state.rival.coins} (${'⭐'.repeat(state.rival.stars)})</strong>
          </div>`
       : '';
+    const themeName = getNightThemeName(state.day, locale);
+    const returningBanner =
+      state.day > 1 || state.coins > 0
+        ? `<div class="stat-box" style="background:#fffbeb;border-color:#f59e0b;">
+             <span>🔥 ${locale === 'he' ? `רצף ${state.streakDays} ימים · לילה #${state.day}: ${escapeHtml(themeName)}` : `${state.streakDays}-Day Streak · Night #${state.day}: ${escapeHtml(themeName)}`}</span>
+             <strong>🪙 $${state.coins} · 🏆 $${state.bestNightCoins}</strong>
+           </div>`
+        : `<div class="stat-box" style="background:#fffbeb;border-color:#f59e0b;">
+             <span>🏮 ${locale === 'he' ? `לילה #${state.day} — ${escapeHtml(themeName)}` : `Night #${state.day} — ${escapeHtml(themeName)}`}</span>
+             <strong>${locale === 'he' ? '6 לקוחות · 7 מנות · 10 לילות' : '6 Guests · 7 Dishes · 10 Nights'}</strong>
+           </div>`;
+    const startLabel =
+      state.day > 1
+        ? locale === 'he'
+          ? `🏮 המשך לילה #${state.day} (${themeName})`
+          : `🏮 Continue Night #${state.day}`
+        : t.startShift;
     modalHtml = `
       <div class="modal-backdrop">
         <div class="modal-card">
           <div class="hero-showcase">
+            <img src="${CUSTOMER_SPRITES.shiba}" alt="Shiba" />
             <img src="${CUSTOMER_SPRITES.fox}" alt="Fox" />
-            <img src="${CUSTOMER_SPRITES.grandma}" alt="Grandma" />
+            <img src="${CUSTOMER_SPRITES.owl}" alt="Owl" />
             <img src="${CUSTOMER_SPRITES.critic}" alt="Critic" />
           </div>
           <h1 class="modal-title">🏮 ${escapeHtml(t.title)}</h1>
           <p class="modal-sub">${escapeHtml(t.subtitle)}</p>
           ${rivalBox}
-          <div class="stats-grid">
-            <div class="stat-box"><span>🔥 ${locale === 'he' ? 'צלייה מושלמת' : 'Perfect Sizzle'}</span><strong>+25% טיפ</strong></div>
-            <div class="stat-box"><span>💬 ${locale === 'he' ? 'חברים מוואטסאפ' : 'WhatsApp VIPs'}</span><strong>×2 רווח</strong></div>
-          </div>
-          <button class="cta-btn" data-action="start">${escapeHtml(t.startShift)}</button>
-          <div style="display:flex;gap:8px;justify-content:center;">
+          ${returningBanner}
+          <button class="cta-btn" data-action="start">${escapeHtml(startLabel)}</button>
+          <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
             <button class="hud-btn wa-btn" data-action="open-wa">${escapeHtml(t.whatsappBtn)}</button>
             <button class="hud-btn" data-action="toggle-lang">🌐 ${locale === 'he' ? 'English' : 'עברית'}</button>
+            ${state.day > 1 || state.coins > 0 ? `<button class="hud-btn" data-action="reset-save">🔄 ${locale === 'he' ? 'איפוס' : 'Reset'}</button>` : ''}
           </div>
         </div>
       </div>
@@ -481,13 +511,22 @@ function render(): void {
     `;
   }
 
+  const starProg = getLiveStarProgress(state);
+  const starText = starProg.nextTarget
+    ? `⭐${starProg.stars} (${state.nightCoins}/${starProg.nextTarget})`
+    : `⭐5 MAX!`;
+
   root.innerHTML = `
     <div class="top-hud">
       <div class="hud-group">
         <div class="hud-pill">🏮 ${escapeHtml(t.dayLabel)} ${state.day}</div>
         <div class="hud-pill ${urgentTimer ? 'timer-urgent' : ''}" id="clockPill">⏱ ${formatClock(state.timeRemainingSec)}</div>
         <div class="hud-pill">🪙 $${state.coins}</div>
-        ${state.combo > 0 ? `<div class="hud-pill ${comboHot ? 'combo-hot' : ''}">🔥 ${escapeHtml(t.comboLabel)} ×${state.combo}</div>` : ''}
+        <div class="hud-pill star-pill" id="starPill" title="${escapeHtml(getNightThemeName(state.day, locale))}">
+          <span id="starLabel">${starText}</span>
+          <span class="star-track"><span class="star-fill" id="starFill" style="width:${starProg.pctToNext}%;"></span></span>
+        </div>
+        ${state.combo > 0 ? `<div class="hud-pill ${comboHot ? 'combo-hot' : ''}">🔥 ×${state.combo}</div>` : ''}
       </div>
       <div class="hud-group">
         <button class="hud-btn wa-btn" data-action="open-wa" title="${escapeHtml(t.whatsappBtn)}">
@@ -621,7 +660,9 @@ function bindEvents(root: HTMLElement): void {
     audio.startMusic();
     audio.playBell();
     lastFeedbackGiven = null;
+    lastAnnouncedStars = 1;
     startNightShift(state, locale);
+    persistState();
     funnel.track('shift_started', { day: state.day, locale });
     render();
   });
@@ -631,8 +672,27 @@ function bindEvents(root: HTMLElement): void {
     audio.startMusic();
     audio.playBell();
     lastFeedbackGiven = null;
+    lastAnnouncedStars = 1;
     startNightShift(state, locale);
+    persistState();
     funnel.track('shift_started', { day: state.day, locale });
+    render();
+  });
+
+  root.querySelector('[data-action="reset-save"]')?.addEventListener('click', () => {
+    clearSavedProgress();
+    state.day = 1;
+    state.coins = 0;
+    state.bestNightCoins = 0;
+    state.totalServed = 0;
+    state.streakDays = 1;
+    state.upgrades = {
+      'fast-grill': false,
+      'steamer-bell': false,
+      'lucky-cat': false,
+      'golden-lanterns': false,
+      'spicy-broth': false,
+    };
     render();
   });
 
@@ -796,6 +856,12 @@ function tryServeSlot(idx: number): void {
       xPct,
       36,
     );
+    const liveStars = getLiveStarProgress(state).stars;
+    if (liveStars > lastAnnouncedStars) {
+      lastAnnouncedStars = liveStars;
+      audio.playBell();
+      pushFloat(`${'⭐'.repeat(liveStars)}!`, '#fef08a', 50, 22);
+    }
     render();
   }
 }
@@ -895,6 +961,7 @@ function tryServeSlot(idx: number): void {
       const id = el.dataset.buyUpgrade as keyof GameState['upgrades'];
       if (buyUpgrade(state, id)) {
         audio.playCoinServe(5);
+        persistState();
         funnel.track('upgrade_bought', { upgrade: id, day: state.day });
         render();
       }
@@ -1005,6 +1072,7 @@ function tick(now: number): void {
     }
     if (ev.shiftEnded) {
       audio.playCoinServe(6);
+      persistState();
       funnel.track('shift_completed', {
         day: state.day,
         coins: state.nightCoins,

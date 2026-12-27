@@ -135,6 +135,7 @@ squads:
       - "capacitor.config.ts"
       - "README.md"
       - ".github/**"
+      - "store-kit/**"
   - id: theta
     name: Squad Theta — Automated Cooking & WhatsApp Verification
     leadRole: sub-manager-lead

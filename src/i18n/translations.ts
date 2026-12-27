@@ -34,6 +34,7 @@ export interface TranslationPack {
   readonly dishes: Record<DishId, string>;
   readonly toppings: Record<RamenTopping, string>;
   readonly customers: Record<CustomerArchetype, { name: string; greeting: string; happy: string }>;
+  readonly nightThemes: readonly string[];
   readonly upgrades: Record<UpgradeId, { name: string; desc: string }>;
   readonly whatsapp: {
     modalTitle: string;
@@ -115,7 +116,29 @@ export const TRANSLATIONS: Record<Locale, TranslationPack> = {
         greeting: 'באתי לדרג את הדוכן שלך הערב...',
         happy: 'חמישה כוכבים! יצירת מופת ⭐⭐⭐⭐⭐',
       },
+      shiba: {
+        name: 'הארו השיבה',
+        greeting: 'וואו! איזה ריח של יקיטורי וטאקויאקי!',
+        happy: 'הכי טעים בשוק! חוזר מחר 🐕✨',
+      },
+      owl: {
+        name: 'פרופ׳ ינשוף',
+        greeting: 'משמרת לילה דורשת ראמן חם ומאצ׳ה...',
+        happy: 'איזון טעמים גאוני! 🦉🍵',
+      },
     },
+    nightThemes: [
+      'פתיחה חגיגית',
+      'ערב הפנסים',
+      'חגיגת הטאקויאקי',
+      'עומס חצות',
+      'פסטיבל הדובדבן',
+      'שוק הכוכבים',
+      'ליל הדרקון',
+      'תחרות השפים',
+      'פסטיבל הזהב',
+      'גמר שוק הלילה',
+    ],
     upgrades: {
       'fast-grill': {
         name: 'גחלי בינצ׳וטן פרימיום',
@@ -221,7 +244,29 @@ export const TRANSLATIONS: Record<Locale, TranslationPack> = {
         greeting: 'Let us inspect tonight’s culinary craft...',
         happy: 'Five stars! Magnificent work ⭐⭐⭐⭐⭐',
       },
+      shiba: {
+        name: 'Haru the Shiba',
+        greeting: 'Whoa! That yakitori & takoyaki smells unreal!',
+        happy: 'Best stall in town! See you tomorrow 🐕✨',
+      },
+      owl: {
+        name: 'Prof. Hoot',
+        greeting: 'Late-night study calls for ramen & matcha...',
+        happy: 'Exquisite balance of flavors! 🦉🍵',
+      },
     },
+    nightThemes: [
+      'Grand Opening',
+      'Lantern Alley',
+      'Takoyaki Fiesta',
+      'Midnight Rush',
+      'Sakura Festival',
+      'Starlight Market',
+      'Dragon Night',
+      'Chef Showdown',
+      'Golden Harvest',
+      'Grand Finale',
+    ],
     upgrades: {
       'fast-grill': {
         name: 'Binchotan Charcoal',
