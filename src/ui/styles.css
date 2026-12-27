@@ -135,7 +135,7 @@ body {
   position: relative;
   flex: 0 0 53%;
   min-height: 290px;
-  background-image: url('/assets/bg-street.jpg');
+  background-image: var(--bg-street);
   background-size: cover;
   background-position: center 42%;
   overflow: hidden;
@@ -402,7 +402,7 @@ body {
 /* ---------- Lower Scene: Illustrated Cedar Prep Counter ---------- */
 .counter-scene {
   flex: 1;
-  background-image: url('/assets/bg-counter.jpg');
+  background-image: var(--bg-counter);
   background-size: cover;
   background-position: center;
   padding: 8px 12px 10px;
@@ -780,12 +780,32 @@ body {
   align-items: flex-end;
   justify-content: center;
   gap: 12px;
-  background: url('/assets/bg-street.jpg') center/cover;
+  background-image: var(--bg-street);
+  background-position: center;
+  background-size: cover;
   border: 2.5px solid var(--wood-mid);
   border-radius: 16px;
   padding: 16px 12px 0;
   height: 158px;
   overflow: hidden;
+}
+
+.feedback-pulse {
+  background: #fef9c3;
+  border: 2px solid #eab308;
+  border-radius: 14px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.feedback-btns {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
 }
 
 .hero-showcase img {

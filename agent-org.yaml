@@ -116,6 +116,7 @@ squads:
     ownership:
       - "src/whatsapp/**"
       - "src/i18n/**"
+      - "src/analytics/**"
   - id: delta
     name: Squad Delta — Illustrated Night Market Stall UI & Assets
     leadRole: sub-manager-lead
@@ -133,6 +134,7 @@ squads:
       - "vite.config.ts"
       - "capacitor.config.ts"
       - "README.md"
+      - ".github/**"
   - id: theta
     name: Squad Theta — Automated Cooking & WhatsApp Verification
     leadRole: sub-manager-lead

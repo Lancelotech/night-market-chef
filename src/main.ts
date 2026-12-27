@@ -1,3 +1,8 @@
+import {
+  buildFeedbackWhatsAppUrl,
+  type FeedbackRating,
+  ViabilityFunnelTracker,
+} from './analytics/funnel.js';
 import { CozyAudioEngine } from './game/audio.js';
 import {
   buyUpgrade,
@@ -31,20 +36,30 @@ import {
   recordRareVipAlertSent,
 } from './whatsapp/whatsapp-orders.js';
 
+function assetUrl(relPath: string): string {
+  return new URL(`./${relPath.replace(/^\/+/, '')}`, document.baseURI).href;
+}
+
 const DISH_SPRITES: Record<DishId, string> = {
-  'shoyu-ramen': '/assets/dish-shoyu-ramen.png',
-  'spicy-ramen': '/assets/dish-spicy-ramen.png',
-  gyoza: '/assets/dish-gyoza.png',
-  yakitori: '/assets/dish-yakitori.png',
-  matcha: '/assets/dish-matcha.png',
+  'shoyu-ramen': assetUrl('assets/dish-shoyu-ramen.png'),
+  'spicy-ramen': assetUrl('assets/dish-spicy-ramen.png'),
+  gyoza: assetUrl('assets/dish-gyoza.png'),
+  yakitori: assetUrl('assets/dish-yakitori.png'),
+  matcha: assetUrl('assets/dish-matcha.png'),
 };
 
 const CUSTOMER_SPRITES: Record<CustomerArchetype, string> = {
-  fox: '/assets/customer-fox.png',
-  grandma: '/assets/customer-grandma.png',
-  cyclist: '/assets/customer-cyclist.png',
-  critic: '/assets/customer-critic.png',
+  fox: assetUrl('assets/customer-fox.png'),
+  grandma: assetUrl('assets/customer-grandma.png'),
+  cyclist: assetUrl('assets/customer-cyclist.png'),
+  critic: assetUrl('assets/customer-critic.png'),
 };
+
+const TIP_JAR_SPRITE = assetUrl('assets/prop-tip-jar.png');
+
+// Inject subpath-safe background asset URLs into CSS custom properties
+document.documentElement.style.setProperty('--bg-street', `url("${assetUrl('assets/bg-street.jpg')}")`);
+document.documentElement.style.setProperty('--bg-counter', `url("${assetUrl('assets/bg-counter.jpg')}")`);
 
 const TOPPING_ICONS: Record<RamenTopping, string> = {
   egg: '🥚',
@@ -54,6 +69,16 @@ const TOPPING_ICONS: Record<RamenTopping, string> = {
 
 let locale: Locale = 'he';
 const audio = new CozyAudioEngine();
+const funnel = new ViabilityFunnelTracker(
+  window.location.search,
+  (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_GA4_MEASUREMENT_ID ?? '',
+);
+funnel.track('page_view');
+let lastFeedbackGiven: FeedbackRating | null = null;
+
+function publicAppBaseUrl(): string {
+  return `${window.location.origin}${window.location.pathname}`.replace(/\/index\.html$/, '');
+}
 
 const urlCtx = parseUrlContext(window.location.search);
 const initialSeed = urlCtx.seed ?? todaySeedString();
@@ -317,7 +342,7 @@ function render(): void {
     `;
   } else if (state.phase === 'summary' && state.lastSummary) {
     const sum = state.lastSummary;
-    const share = buildNightShareCard(sum, 'Chef', window.location.origin, locale);
+    const share = buildNightShareCard(sum, 'Chef', publicAppBaseUrl(), locale);
     const starsStr = '⭐'.repeat(sum.stars) + '☆'.repeat(5 - sum.stars);
     const rivalResult =
       sum.beatRival === true
@@ -325,6 +350,19 @@ function render(): void {
         : sum.beatRival === false && state.rival
           ? `<div class="stat-box"><span>${locale === 'he' ? `היעד של ${escapeHtml(state.rival.name)}: $${state.rival.coins}` : `${escapeHtml(state.rival.name)}'s target: $${state.rival.coins}`}</span></div>`
           : '';
+    const feedbackBlock = lastFeedbackGiven
+      ? `<div class="feedback-pulse" style="background:#dcfce7;border-color:#16a34a;">
+           <span style="font-size:13px;font-weight:800;color:#14532d;">${locale === 'he' ? '🙏 תודה על הפידבק! רוצה לכתוב הערה קצרה בוואטסאפ?' : '🙏 Thanks! Want to send a quick note on WhatsApp?'}</span>
+           <a class="hud-btn wa-btn" href="${buildFeedbackWhatsAppUrl(lastFeedbackGiven, sum.day, sum.coinsEarned, locale)}" target="_blank" rel="noopener noreferrer">💬 ${locale === 'he' ? 'שלח הערה ליוצר' : 'Send Note to Creator'}</a>
+         </div>`
+      : `<div class="feedback-pulse">
+           <span style="font-size:13px;font-weight:800;color:#713f12;">${locale === 'he' ? 'איך היה הסיבוב? דרג בשנייה אחת (עוזר לנו לבנות את הגרסה הבאה!):' : 'How was your shift? 1-tap feedback:'}</span>
+           <div class="feedback-btns">
+             <button class="hud-btn" data-feedback="addictive">😍 ${locale === 'he' ? 'ממכר!' : 'Addictive!'}</button>
+             <button class="hud-btn" data-feedback="nice">🙂 ${locale === 'he' ? 'נחמד' : 'Fun'}</button>
+             <button class="hud-btn" data-feedback="needs-work">🤔 ${locale === 'he' ? 'חסר משהו' : 'Needs work'}</button>
+           </div>
+         </div>`;
     modalHtml = `
       <div class="modal-backdrop">
         <div class="modal-card">
@@ -337,7 +375,8 @@ function render(): void {
             <div class="stat-box"><span>🍜 ${locale === 'he' ? 'לקוחות מרוצים' : 'Guests Served'}</span><strong>${sum.customersServed}</strong></div>
             <div class="stat-box"><span>🔥 ${locale === 'he' ? 'קומבו שיא' : 'Max Combo'}</span><strong>×${sum.maxCombo}</strong></div>
           </div>
-          <a class="cta-btn whatsapp" href="${share.waUrl}" target="_blank" rel="noopener noreferrer">${escapeHtml(t.shareBtn)}</a>
+          ${feedbackBlock}
+          <a class="cta-btn whatsapp" data-action="share-wa" href="${share.waUrl}" target="_blank" rel="noopener noreferrer">${escapeHtml(t.shareBtn)}</a>
           <div style="display:flex;gap:8px;">
             <button class="cta-btn secondary" style="flex:1;" data-action="open-shop">${escapeHtml(t.openShop)} (🪙 $${state.coins})</button>
             <button class="cta-btn" style="flex:1;" data-action="next-night">${escapeHtml(t.nextNight)}</button>
@@ -373,7 +412,7 @@ function render(): void {
       </div>
     `;
   } else if (showWhatsAppModal) {
-    const inviteUrl = buildFriendVipOrderInviteUrl('Chef', window.location.origin, locale);
+    const inviteUrl = buildFriendVipOrderInviteUrl('Chef', publicAppBaseUrl(), locale);
     const msgsHtml = waMessages
       .map((m) => `<div class="wa-bubble ${m.sender}">${escapeHtml(m.text)}</div>`)
       .join('');
@@ -427,7 +466,7 @@ function render(): void {
       <div class="street-glow"></div>
       <div class="customers-row">${customersHtml}</div>
       <div class="tip-jar-widget ${jarJiggleTimer > 0 ? 'jiggle' : ''}">
-        <img src="/assets/prop-tip-jar.png" alt="Tip Jar" />
+        <img src="${TIP_JAR_SPRITE}" alt="Tip Jar" />
         <span class="tip-jar-label">+$${state.nightTips}</span>
       </div>
       <div class="floating-layer">${floatsHtml}</div>
@@ -517,6 +556,7 @@ function handleIncomingWhatsAppMessage(rawText: string): void {
       state.upgrades['spicy-broth'] = true;
     }
     queueWhatsAppVipOrder(state, parsed.friendName, parsed.items, parsed.rawText);
+    funnel.track('vip_whatsapp_order', { itemsCount: parsed.items.length });
     const dishList = parsed.items.map((d) => TRANSLATIONS[locale].dishes[d]).join(' + ');
     waMessages.push({
       sender: 'bot',
@@ -535,15 +575,33 @@ function handleIncomingWhatsAppMessage(rawText: string): void {
 function bindEvents(root: HTMLElement): void {
   root.querySelector('[data-action="start"]')?.addEventListener('click', () => {
     audio.playBell();
+    lastFeedbackGiven = null;
     startNightShift(state, locale);
+    funnel.track('shift_started', { day: state.day, locale });
     render();
   });
 
   root.querySelector('[data-action="next-night"]')?.addEventListener('click', () => {
     state.day += 1;
     audio.playBell();
+    lastFeedbackGiven = null;
     startNightShift(state, locale);
+    funnel.track('shift_started', { day: state.day, locale });
     render();
+  });
+
+  root.querySelector('[data-action="share-wa"]')?.addEventListener('click', () => {
+    funnel.track('whatsapp_share_clicked', { day: state.day, coins: state.nightCoins });
+  });
+
+  root.querySelectorAll<HTMLElement>('[data-feedback]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const rating = btn.dataset.feedback as FeedbackRating;
+      lastFeedbackGiven = rating;
+      funnel.recordFeedback(rating, state.day, state.nightCoins);
+      audio.playCoinServe(4);
+      render();
+    });
   });
 
   root.querySelectorAll('[data-action="open-shop"]').forEach((btn) =>
@@ -689,6 +747,7 @@ function bindEvents(root: HTMLElement): void {
       const res = serveCustomer(state, idx);
       if (res.served) {
         audio.playCoinServe(res.combo);
+        funnel.track('dish_served', { day: state.day, combo: res.combo, vip: res.isVip });
         jarJiggleTimer = 0.45;
         const xPct = 20 + idx * 30;
         pushFloat(
@@ -708,6 +767,7 @@ function bindEvents(root: HTMLElement): void {
       const id = el.dataset.buyUpgrade as keyof GameState['upgrades'];
       if (buyUpgrade(state, id)) {
         audio.playCoinServe(5);
+        funnel.track('upgrade_bought', { upgrade: id, day: state.day });
         render();
       }
     });
@@ -803,6 +863,11 @@ function tick(now: number): void {
     }
     if (ev.shiftEnded) {
       audio.playCoinServe(6);
+      funnel.track('shift_completed', {
+        day: state.day,
+        coins: state.nightCoins,
+        stars: state.lastSummary?.stars ?? 1,
+      });
       prevSig = getStructuralSignature();
       render();
     } else {
