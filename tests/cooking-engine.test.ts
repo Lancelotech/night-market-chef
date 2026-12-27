@@ -6,6 +6,7 @@ import {
   ramenAddNoodles,
   ramenPlateToTray,
   ramenSetBroth,
+  ramenStartBase,
   ramenStartBowl,
   ramenToggleTopping,
   serveCustomer,
@@ -51,11 +52,9 @@ describe('Night Market Chef core engine', () => {
     expect(vip?.isVip).toBe(true);
     expect(vip?.name).toBe('דנה');
 
-    // Assemble matching shoyu ramen with required toppings
+    // Assemble matching shoyu ramen via 1-tap ramenStartBase + required toppings
     const required = vip?.items[0]?.requiredToppings ?? [];
-    ramenStartBowl(state);
-    ramenSetBroth(state, 'shoyu');
-    ramenAddNoodles(state);
+    expect(ramenStartBase(state, 'shoyu')).toBe(true);
     for (const top of required) ramenToggleTopping(state, top);
     expect(ramenPlateToTray(state)).toBe('plated');
 

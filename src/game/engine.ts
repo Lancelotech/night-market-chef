@@ -530,6 +530,14 @@ export function ramenStartBowl(state: GameState): boolean {
   return true;
 }
 
+export function ramenStartBase(state: GameState, broth: RamenBroth): boolean {
+  if (broth === 'spicy' && !state.upgrades['spicy-broth']) return false;
+  state.ramen.hasBowl = true;
+  state.ramen.broth = broth;
+  state.ramen.hasNoodles = true;
+  return true;
+}
+
 export function ramenSetBroth(state: GameState, broth: RamenBroth): boolean {
   if (broth === 'spicy' && !state.upgrades['spicy-broth']) return false;
   if (!state.ramen.hasBowl) state.ramen.hasBowl = true;

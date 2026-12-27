@@ -10,10 +10,9 @@ import {
   createInitialGameState,
   discardTrayItem,
   queueWhatsAppVipOrder,
-  ramenAddNoodles,
   ramenClear,
   ramenPlateToTray,
-  ramenSetBroth,
+  ramenStartBase,
   ramenToggleTopping,
   serveCustomer,
   startNightShift,
@@ -531,39 +530,38 @@ function render(): void {
 
         <div class="station-card station-ramen">
           <div class="station-header">
-            <span>${escapeHtml(t.ramenTitle)}</span>
-            <button class="prep-btn" style="flex:0;padding:2px 8px;font-size:11px;" data-ramen-clear="1">${escapeHtml(t.trashBtn)}</button>
+            <span class="station-title-clip">${escapeHtml(t.ramenTitle)}</span>
+            <button class="prep-btn clear-mini" data-ramen-clear="1">${escapeHtml(t.trashBtn)}</button>
           </div>
           <div class="ramen-workbench">
             <div class="ramen-preview" style="position:relative;">
               ${ramenReady ? '<div class="steam-wisps"><span></span><span></span><span></span></div>' : ''}
               ${
                 state.ramen.hasBowl
-                  ? `<img src="${ramenImg}" alt="Ramen" style="opacity:${state.ramen.broth && state.ramen.hasNoodles ? 1 : 0.65};" />
-                     <span style="font-size:11px;font-weight:800;">${state.ramen.broth ? (state.ramen.broth === 'spicy' ? '🌶️' : '🍲') : '🥣'} ${state.ramen.hasNoodles ? '🍜' : ''} ${ramenToppingsIcons}</span>`
-                  : `<span style="font-size:24px;opacity:0.45;">🥣</span><span style="font-size:11px;color:#78350f;">${locale === 'he' ? 'מרק + אטריות' : 'Broth + noodles'}</span>`
+                  ? `<img src="${ramenImg}" alt="Ramen" />
+                     <span class="ramen-badge-line">${state.ramen.broth === 'spicy' ? '🌶️' : '🍜'} ${ramenToppingsIcons || (locale === 'he' ? 'בלי תוספת' : 'Plain')}</span>`
+                  : `<span style="font-size:22px;opacity:0.55;">🥣</span><span class="ramen-badge-line">${locale === 'he' ? 'בחר שלב 1' : 'Tap Step 1'}</span>`
               }
             </div>
             <div class="ramen-steps">
-              <div class="step-row">
-                <button class="prep-btn ${state.ramen.broth === 'shoyu' ? 'active' : ''}" data-ramen-broth="shoyu">${escapeHtml(t.shoyuBtn)}</button>
-                <button class="prep-btn ${state.ramen.broth === 'spicy' ? 'active' : ''}" data-ramen-broth="spicy" ${state.upgrades['spicy-broth'] ? '' : 'disabled'}>
+              <div class="step-row step-row-2">
+                <button class="prep-btn ${!ramenReady ? 'step-hint' : ''} ${state.ramen.broth === 'shoyu' ? 'active' : ''}" data-ramen-base="shoyu">${escapeHtml(t.shoyuBtn)}</button>
+                <button class="prep-btn ${state.ramen.broth === 'spicy' ? 'active' : ''}" data-ramen-base="spicy" ${state.upgrades['spicy-broth'] ? '' : 'disabled'}>
                   ${escapeHtml(t.spicyBtn)} ${state.upgrades['spicy-broth'] ? '' : '🔒'}
                 </button>
-                <button class="prep-btn ${state.ramen.hasNoodles ? 'active' : ''}" data-ramen-noodles="1">${escapeHtml(t.noodlesBtn)}</button>
               </div>
-              <div class="step-row">
-                <button class="prep-btn ${state.ramen.toppings.includes('egg') ? 'active' : ''}" data-ramen-top="egg">${escapeHtml(t.toppings.egg)}</button>
-                <button class="prep-btn ${state.ramen.toppings.includes('chashu') ? 'active' : ''}" data-ramen-top="chashu">${escapeHtml(t.toppings.chashu)}</button>
-                <button class="prep-btn ${state.ramen.toppings.includes('scallions') ? 'active' : ''}" data-ramen-top="scallions">${escapeHtml(t.toppings.scallions)}</button>
+              <div class="step-row step-row-3">
+                <button class="prep-btn ${state.ramen.toppings.includes('egg') ? 'active' : ''}" data-ramen-top="egg" ${ramenReady ? '' : 'disabled'}>${state.ramen.toppings.includes('egg') ? '✓ ' : ''}${escapeHtml(t.toppings.egg)}</button>
+                <button class="prep-btn ${state.ramen.toppings.includes('chashu') ? 'active' : ''}" data-ramen-top="chashu" ${ramenReady ? '' : 'disabled'}>${state.ramen.toppings.includes('chashu') ? '✓ ' : ''}${escapeHtml(t.toppings.chashu)}</button>
+                <button class="prep-btn ${state.ramen.toppings.includes('scallions') ? 'active' : ''}" data-ramen-top="scallions" ${ramenReady ? '' : 'disabled'}>${state.ramen.toppings.includes('scallions') ? '✓ ' : ''}${escapeHtml(t.toppings.scallions)}</button>
               </div>
-              <button class="prep-btn primary" data-ramen-plate="1" ${ramenReady ? '' : 'disabled'}>${escapeHtml(t.plateRamenBtn)}</button>
+              <button class="prep-btn primary ${ramenReady ? 'ready-pulse' : ''}" data-ramen-plate="1" ${ramenReady ? '' : 'disabled'}>${escapeHtml(t.plateRamenBtn)}</button>
             </div>
           </div>
         </div>
 
         <div class="station-card station-sides">
-          <div class="station-header"><span>${escapeHtml(t.steamerTitle)} & ${escapeHtml(t.drinkTitle)}</span></div>
+          <div class="station-header"><span class="station-title-clip">${escapeHtml(t.steamerTitle)}</span></div>
           <div class="sides-grid">${sidesHtml}</div>
         </div>
       </div>
@@ -755,18 +753,13 @@ function bindEvents(root: HTMLElement): void {
     render();
   });
 
-  // Ramen assembly
-  root.querySelectorAll<HTMLElement>('[data-ramen-broth]').forEach((el) => {
+  // Ramen assembly (1-tap base = bowl + broth + noodles, then optional toppings, then plate!)
+  root.querySelectorAll<HTMLElement>('[data-ramen-base]').forEach((el) => {
     el.addEventListener('click', () => {
-      const broth = el.dataset.ramenBroth as 'shoyu' | 'spicy';
-      if (ramenSetBroth(state, broth)) audio.playPop(420);
+      const broth = el.dataset.ramenBase as 'shoyu' | 'spicy';
+      if (ramenStartBase(state, broth)) audio.playPop(480);
       render();
     });
-  });
-
-  root.querySelector('[data-ramen-noodles]')?.addEventListener('click', () => {
-    if (ramenAddNoodles(state)) audio.playPop(540);
-    render();
   });
 
   root.querySelectorAll<HTMLElement>('[data-ramen-top]').forEach((el) => {

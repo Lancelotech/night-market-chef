@@ -519,6 +519,22 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+
+.station-title-clip {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.clear-mini {
+  flex: 0 0 auto;
+  width: auto !important;
+  padding: 2px 8px !important;
+  font-size: 11px !important;
 }
 
 /* Station 1: Charcoal Grill */
@@ -613,15 +629,18 @@ body {
 /* Station 2: Ramen Assembly */
 .ramen-workbench {
   flex: 1;
+  min-height: 0;
+  min-width: 0;
   display: grid;
-  grid-template-columns: 112px 1fr;
+  grid-template-columns: 100px minmax(0, 1fr);
   gap: 8px;
-  align-items: center;
+  align-items: stretch;
 }
 
 .ramen-preview {
   height: 100%;
-  min-height: 108px;
+  min-height: 92px;
+  min-width: 0;
   background: #fef3c7;
   border: 2px solid #d97706;
   border-radius: 12px;
@@ -629,42 +648,74 @@ body {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 6px;
-  gap: 4px;
+  padding: 5px;
+  gap: 3px;
   text-align: center;
 }
 
 .ramen-preview img {
-  width: 78px;
-  height: 68px;
+  width: 72px;
+  height: 62px;
   object-fit: contain;
   filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.25));
 }
 
+.ramen-badge-line {
+  font-size: 11px;
+  font-weight: 800;
+  color: #78350f;
+  line-height: 1.1;
+}
+
 .ramen-steps {
+  min-width: 0;
   display: flex;
   flex-direction: column;
+  justify-content: center;
   gap: 6px;
 }
 
 .step-row {
-  display: flex;
+  display: grid;
   gap: 5px;
-  flex-wrap: wrap;
+  min-width: 0;
+  width: 100%;
+}
+
+.step-row-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.step-row-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .prep-btn {
-  flex: 1;
-  min-width: 64px;
+  width: 100%;
+  min-width: 0;
   background: #fff;
   border: 2px solid var(--wood-light);
   border-radius: 10px;
-  padding: 6px 7px;
+  padding: 6px 5px;
   font-size: 12px;
   font-weight: 800;
   color: var(--ink);
   cursor: pointer;
-  transition: transform 0.08s ease, background 0.15s ease;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: transform 0.08s ease, background 0.15s ease, box-shadow 0.2s ease;
+}
+
+.prep-btn.step-hint {
+  border-color: #f59e0b;
+  background: #fffbeb;
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.45);
+}
+
+.prep-btn.ready-pulse {
+  box-shadow: 0 0 12px rgba(34, 197, 94, 0.65);
+  animation: pulseFast 0.85s infinite alternate;
 }
 
 .prep-btn:hover:not(:disabled) {
@@ -1394,9 +1445,10 @@ body {
   }
 
   .ramen-workbench {
-    grid-template-columns: 68px 1fr;
-    gap: 6px;
+    grid-template-columns: 62px minmax(0, 1fr);
+    gap: 5px;
     min-height: 0;
+    min-width: 0;
   }
 
   .ramen-preview {
@@ -1407,22 +1459,26 @@ body {
   }
 
   .ramen-preview img {
-    width: 48px;
-    height: 42px;
+    width: 46px;
+    height: 40px;
+  }
+
+  .ramen-badge-line {
+    font-size: 9px;
   }
 
   .ramen-steps {
     gap: 4px;
+    min-width: 0;
   }
 
   .step-row {
     gap: 4px;
-    flex-wrap: nowrap;
   }
 
   .prep-btn {
     min-width: 0;
-    padding: 5px 4px;
+    padding: 5px 3px;
     font-size: 11px;
     border-radius: 8px;
     border-width: 1.5px;
