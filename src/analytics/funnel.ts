@@ -193,3 +193,23 @@ export function buildFeedbackWhatsAppUrl(
       : `🏮 Night Market Chef feedback: ${label} (Night #${day}, $${coins}). My note: `;
   return `https://wa.me/?text=${encodeURIComponent(msg)}`;
 }
+
+export function buildFeedbackGitHubIssueUrl(
+  rating: FeedbackRating,
+  day: number,
+  coins: number,
+  utmSource: string,
+): string {
+  const title = `[Playtest] ${rating} — Night #${day} ($${coins})`;
+  const body = [
+    `### Playtest Pulse`,
+    `- **Rating:** ${rating}`,
+    `- **Night Reached:** ${day}`,
+    `- **Night Earnings:** $${coins}`,
+    `- **Source (UTM):** ${utmSource}`,
+    ``,
+    `### What did you love or what felt missing?`,
+    `(Write 1-2 lines here!)`,
+  ].join('\n');
+  return `https://github.com/Lancelotech/night-market-chef/issues/new?labels=playtest-feedback&title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`;
+}

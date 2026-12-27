@@ -1,4 +1,5 @@
 import {
+  buildFeedbackGitHubIssueUrl,
   buildFeedbackWhatsAppUrl,
   type FeedbackRating,
   ViabilityFunnelTracker,
@@ -352,8 +353,11 @@ function render(): void {
           : '';
     const feedbackBlock = lastFeedbackGiven
       ? `<div class="feedback-pulse" style="background:#dcfce7;border-color:#16a34a;">
-           <span style="font-size:13px;font-weight:800;color:#14532d;">${locale === 'he' ? '🙏 תודה על הפידבק! רוצה לכתוב הערה קצרה בוואטסאפ?' : '🙏 Thanks! Want to send a quick note on WhatsApp?'}</span>
-           <a class="hud-btn wa-btn" href="${buildFeedbackWhatsAppUrl(lastFeedbackGiven, sum.day, sum.coinsEarned, locale)}" target="_blank" rel="noopener noreferrer">💬 ${locale === 'he' ? 'שלח הערה ליוצר' : 'Send Note to Creator'}</a>
+           <span style="font-size:13px;font-weight:800;color:#14532d;">${locale === 'he' ? '🙏 תודה על הפידבק! רוצה לשלוח הערה קצרה?' : '🙏 Thanks! Want to drop a quick note?'}</span>
+           <div class="feedback-btns">
+             <a class="hud-btn wa-btn" href="${buildFeedbackWhatsAppUrl(lastFeedbackGiven, sum.day, sum.coinsEarned, locale)}" target="_blank" rel="noopener noreferrer">💬 ${locale === 'he' ? 'הערה בוואטסאפ' : 'WhatsApp Note'}</a>
+             <a class="hud-btn" href="${buildFeedbackGitHubIssueUrl(lastFeedbackGiven, sum.day, sum.coinsEarned, funnel.getSnapshot().utm.source)}" target="_blank" rel="noopener noreferrer">📝 ${locale === 'he' ? 'טופס פידבק מהיר' : 'Quick Feedback Form'}</a>
+           </div>
          </div>`
       : `<div class="feedback-pulse">
            <span style="font-size:13px;font-weight:800;color:#713f12;">${locale === 'he' ? 'איך היה הסיבוב? דרג בשנייה אחת (עוזר לנו לבנות את הגרסה הבאה!):' : 'How was your shift? 1-tap feedback:'}</span>

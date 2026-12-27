@@ -38,6 +38,8 @@ jobs:
         run: npm run typecheck && npm test
 
       - name: Build production bundle
+        env:
+          VITE_GA4_MEASUREMENT_ID: ${{ vars.VITE_GA4_MEASUREMENT_ID }}
         run: npm run build
 
       - name: Setup GitHub Pages
