@@ -491,14 +491,14 @@ function render(): void {
         ${state.combo > 0 ? `<div class="hud-pill ${comboHot ? 'combo-hot' : ''}">🔥 ${escapeHtml(t.comboLabel)} ×${state.combo}</div>` : ''}
       </div>
       <div class="hud-group">
-        <button class="hud-btn wa-btn" data-action="open-wa">
-          ${escapeHtml(t.whatsappBtn)}
+        <button class="hud-btn wa-btn" data-action="open-wa" title="${escapeHtml(t.whatsappBtn)}">
+          <span>💬</span><span class="hide-mobile">${escapeHtml(t.whatsappBtn.replace(/^💬\s*/, ''))}</span>
           ${state.vipQueue.length > 0 ? `<span class="vip-badge-count">${state.vipQueue.length}</span>` : ''}
         </button>
-        <button class="hud-btn" data-action="open-shop">✨ ${locale === 'he' ? 'שדרוגים' : 'Shop'}</button>
-        <button class="hud-btn" data-action="toggle-lang">🌐 ${locale === 'he' ? 'EN' : 'עב'}</button>
-        <button class="hud-btn" data-action="toggle-music" title="Lo-Fi Music">${audio.musicMuted ? '🔇🎵' : '🎵'}</button>
-        <button class="hud-btn" data-action="toggle-mute" title="SFX">${audio.muted ? '🔇' : '🔊'}</button>
+        <button class="hud-btn" data-action="open-shop" title="${escapeHtml(t.openShop)}"><span>✨</span><span class="hide-mobile">${locale === 'he' ? 'שדרוגים' : 'Shop'}</span></button>
+        <button class="hud-btn" data-action="toggle-lang">🌐 <span class="hide-mobile">${locale === 'he' ? 'EN' : 'עב'}</span></button>
+        <button class="hud-btn" data-action="toggle-music" title="Lo-Fi Music">${audio.musicMuted ? '🔇' : '🎵'}</button>
+        <button class="hud-btn" data-action="toggle-mute" title="SFX">${audio.muted ? '🔕' : '🔊'}</button>
       </div>
     </div>
 
@@ -524,12 +524,12 @@ function render(): void {
       </div>
 
       <div class="stations-grid">
-        <div class="station-card">
+        <div class="station-card station-grill">
           <div class="station-header"><span>${escapeHtml(t.grillTitle)}</span></div>
           <div class="grill-bed">${grillHtml}</div>
         </div>
 
-        <div class="station-card">
+        <div class="station-card station-ramen">
           <div class="station-header">
             <span>${escapeHtml(t.ramenTitle)}</span>
             <button class="prep-btn" style="flex:0;padding:2px 8px;font-size:11px;" data-ramen-clear="1">${escapeHtml(t.trashBtn)}</button>
@@ -541,7 +541,7 @@ function render(): void {
                 state.ramen.hasBowl
                   ? `<img src="${ramenImg}" alt="Ramen" style="opacity:${state.ramen.broth && state.ramen.hasNoodles ? 1 : 0.65};" />
                      <span style="font-size:11px;font-weight:800;">${state.ramen.broth ? (state.ramen.broth === 'spicy' ? '🌶️' : '🍲') : '🥣'} ${state.ramen.hasNoodles ? '🍜' : ''} ${ramenToppingsIcons}</span>`
-                  : `<span style="font-size:28px;opacity:0.45;">🥣</span><span style="font-size:11px;color:#78350f;">${locale === 'he' ? 'בחר מרק + אטריות' : 'Pick broth + noodles'}</span>`
+                  : `<span style="font-size:24px;opacity:0.45;">🥣</span><span style="font-size:11px;color:#78350f;">${locale === 'he' ? 'מרק + אטריות' : 'Broth + noodles'}</span>`
               }
             </div>
             <div class="ramen-steps">
@@ -562,7 +562,7 @@ function render(): void {
           </div>
         </div>
 
-        <div class="station-card">
+        <div class="station-card station-sides">
           <div class="station-header"><span>${escapeHtml(t.steamerTitle)} & ${escapeHtml(t.drinkTitle)}</span></div>
           <div class="sides-grid">${sidesHtml}</div>
         </div>
