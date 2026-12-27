@@ -86,6 +86,8 @@ export const TRANSLATIONS: Record<Locale, TranslationPack> = {
       gyoza: 'גיוזה מאודה',
       yakitori: 'שיפודי יקיטורי',
       matcha: 'מאצ׳ה בובה',
+      takoyaki: 'טאקויאקי',
+      mochi: 'מוצ׳י מתוק',
     },
     toppings: {
       egg: '🥚 ביצה',
@@ -190,6 +192,8 @@ export const TRANSLATIONS: Record<Locale, TranslationPack> = {
       gyoza: 'Steamed Gyoza',
       yakitori: 'Yakitori Skewers',
       matcha: 'Matcha Boba',
+      takoyaki: 'Takoyaki',
+      mochi: 'Sweet Mochi',
     },
     toppings: {
       egg: '🥚 Egg',

@@ -2,7 +2,7 @@ export type Locale = 'he' | 'en';
 
 export type CustomerArchetype = 'fox' | 'grandma' | 'cyclist' | 'critic';
 
-export type DishId = 'shoyu-ramen' | 'spicy-ramen' | 'gyoza' | 'yakitori' | 'matcha';
+export type DishId = 'shoyu-ramen' | 'spicy-ramen' | 'gyoza' | 'yakitori' | 'matcha' | 'takoyaki' | 'mochi';
 
 export type RamenBroth = 'shoyu' | 'spicy';
 export type RamenTopping = 'egg' | 'chashu' | 'scallions';
@@ -22,6 +22,8 @@ export interface CustomerSlot {
   readonly isVip: boolean;
   readonly vipSource?: 'daily-critic' | 'whatsapp-friend';
   readonly customGreeting?: string;
+  speechLine: string;
+  speechTimer: number;
   readonly items: OrderItem[];
   patience: number; // 0..1
   readonly maxPatienceSec: number;
@@ -117,6 +119,7 @@ export interface GameState {
   customers: Array<CustomerSlot | null>; // 3 counter positions
   grill: GrillSlot[]; // 3 yakitori slots
   steamer: SteamerSlot[]; // 2 bamboo steamer slots
+  takoyaki: SteamerSlot; // golden takoyaki pan
   drink: DrinkSlot;
   ramen: RamenWorkstation;
   tray: ReadyTrayItem[]; // up to 4 plated ready dishes

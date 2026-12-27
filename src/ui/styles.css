@@ -689,24 +689,26 @@ body {
   cursor: not-allowed;
 }
 
-/* Station 3: Steamer & Matcha */
+/* Station 3: Steamer, Takoyaki, Matcha & Mochi (2x2 cozy grid) */
 .sides-grid {
   flex: 1;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 7px;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
 }
 
 .side-slot {
+  position: relative;
+  overflow: hidden;
   background: #fef3c7;
   border: 2px solid var(--wood-light);
   border-radius: 12px;
-  padding: 6px 4px;
+  padding: 5px 4px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 3px;
   cursor: pointer;
   font-size: 12px;
   font-weight: 800;
@@ -726,9 +728,128 @@ body {
 }
 
 .side-slot img {
-  width: 54px;
-  height: 50px;
+  width: 46px;
+  height: 40px;
   object-fit: contain;
+}
+
+/* v0.2 Juice: Lucky Cat, Customer Dialogue, Steam, Sparks & Drag Ghost */
+.lucky-cat-widget {
+  position: absolute;
+  bottom: 8px;
+  inset-inline-start: 16px;
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+}
+
+.lucky-cat-widget img {
+  width: clamp(56px, 7.5vw, 76px);
+  height: auto;
+  filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.55));
+  animation: luckyWave 1.6s ease-in-out infinite alternate;
+  transform-origin: bottom center;
+}
+
+.lucky-cat-tag {
+  background: linear-gradient(90deg, #ef4444, #f59e0b);
+  color: #fffbeb;
+  font-size: 11px;
+  font-weight: 900;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1.5px solid #3b2112;
+  margin-top: -6px;
+}
+
+.customer-speech {
+  background: rgba(255, 251, 235, 0.96);
+  color: var(--wood-dark);
+  border: 1.5px solid #d97706;
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 11px;
+  font-weight: 800;
+  margin-bottom: 4px;
+  max-width: 220px;
+  text-align: center;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  animation: popInSoft 0.25s ease both;
+}
+
+.customer-slot.drop-hover .order-bubble {
+  border-color: #22c55e;
+  box-shadow: 0 0 0 5px rgba(34, 197, 94, 0.65), 0 12px 28px rgba(34, 197, 94, 0.5);
+  transform: scale(1.06);
+}
+
+.steam-wisps {
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 5px;
+  pointer-events: none;
+}
+
+.steam-wisps span {
+  width: 6px;
+  height: 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.72);
+  filter: blur(2px);
+  animation: steamRise 1.5s ease-out infinite;
+}
+
+.steam-wisps span:nth-child(2) {
+  animation-delay: 0.45s;
+}
+
+.steam-wisps span:nth-child(3) {
+  animation-delay: 0.9s;
+}
+
+.grill-sparks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.grill-sparks span {
+  position: absolute;
+  bottom: 8px;
+  width: 4px;
+  height: 4px;
+  border-radius: 999px;
+  background: #fde047;
+  box-shadow: 0 0 6px #f97316;
+  animation: sparkRise 1.1s ease-out infinite;
+}
+
+.grill-sparks span:nth-child(1) { left: 26%; animation-delay: 0s; }
+.grill-sparks span:nth-child(2) { left: 52%; animation-delay: 0.35s; }
+.grill-sparks span:nth-child(3) { left: 74%; animation-delay: 0.7s; }
+
+.drag-ghost {
+  position: fixed;
+  z-index: 90;
+  pointer-events: none;
+  transform: translate(-50%, -50%) scale(1.15);
+  filter: drop-shadow(0 12px 20px rgba(0, 0, 0, 0.55));
+}
+
+.drag-ghost img {
+  width: 68px;
+  height: 62px;
+  object-fit: contain;
+}
+
+.tray-item {
+  touch-action: none;
 }
 
 /* ---------- Overlays & Modals ---------- */
@@ -1001,6 +1122,28 @@ body {
 @keyframes lanternBreath {
   0% { opacity: 0.82; }
   100% { opacity: 1; }
+}
+
+@keyframes luckyWave {
+  0% { transform: rotate(-4deg) scale(1); }
+  100% { transform: rotate(5deg) scale(1.04); }
+}
+
+@keyframes steamRise {
+  0% { opacity: 0; transform: translateY(6px) scale(0.8); }
+  40% { opacity: 0.78; }
+  100% { opacity: 0; transform: translateY(-22px) scale(1.35); }
+}
+
+@keyframes sparkRise {
+  0% { opacity: 0; transform: translateY(0) scale(0.9); }
+  30% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-34px) translateX(6px) scale(0.3); }
+}
+
+@keyframes popInSoft {
+  0% { opacity: 0; transform: translateY(6px) scale(0.92); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 @media (max-width: 900px) {

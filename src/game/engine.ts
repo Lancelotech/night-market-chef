@@ -29,6 +29,8 @@ export const DISH_PRICES: Record<DishId, number> = {
   gyoza: 34,
   yakitori: 38,
   matcha: 26,
+  takoyaki: 42,
+  mochi: 28,
 };
 
 export function todaySeedString(now: Date = new Date()): string {
@@ -83,6 +85,7 @@ export function createInitialGameState(
       { index: 0, state: 'empty', progress: 0 },
       { index: 1, state: 'empty', progress: 0 },
     ],
+    takoyaki: { index: 0, state: 'empty', progress: 0 },
     drink: { state: 'empty', progress: 0 },
     ramen: {
       hasBowl: false,
@@ -129,6 +132,7 @@ export function startNightShift(state: GameState, locale: Locale): void {
     s.state = 'empty';
     s.progress = 0;
   });
+  state.takoyaki = { index: 0, state: 'empty', progress: 0 };
   state.drink = { state: 'empty', progress: 0 };
   state.ramen = { hasBowl: false, broth: null, hasNoodles: false, toppings: [] };
   state.tray = [];
@@ -193,6 +197,8 @@ export function spawnCustomerIntoSlot(state: GameState, slotIndex: number, local
       isVip: true,
       vipSource: queuedVip.source,
       customGreeting: queuedVip.greeting,
+      speechLine: queuedVip.greeting ?? pack.customers[queuedVip.archetype].greeting,
+      speechTimer: 3.4,
       items,
       patience: 1,
       maxPatienceSec: 46 * patienceBoost,
@@ -215,6 +221,8 @@ export function spawnCustomerIntoSlot(state: GameState, slotIndex: number, local
       name: pack.customers.critic.name,
       isVip: true,
       vipSource: 'daily-critic',
+      speechLine: pack.customers.critic.greeting,
+      speechTimer: 3.6,
       items: [buildOrderItem(state, criticDish), buildOrderItem(state, 'yakitori')],
       patience: 1,
       maxPatienceSec: 44 * patienceBoost,
@@ -230,8 +238,8 @@ export function spawnCustomerIntoSlot(state: GameState, slotIndex: number, local
   const regulars: CustomerArchetype[] = ['fox', 'grandma', 'cyclist'];
   const archetype = regulars[Math.floor(nextRand(state) * regulars.length)] ?? 'fox';
   const menu: DishId[] = state.upgrades['spicy-broth']
-    ? ['shoyu-ramen', 'spicy-ramen', 'gyoza', 'yakitori', 'matcha']
-    : ['shoyu-ramen', 'gyoza', 'yakitori', 'matcha'];
+    ? ['shoyu-ramen', 'spicy-ramen', 'gyoza', 'yakitori', 'matcha', 'takoyaki', 'mochi']
+    : ['shoyu-ramen', 'gyoza', 'yakitori', 'matcha', 'takoyaki', 'mochi'];
 
   const itemCount = nextRand(state) < (state.day >= 2 ? 0.62 : 0.42) ? 2 : 1;
   const items: OrderItem[] = [];
@@ -247,6 +255,8 @@ export function spawnCustomerIntoSlot(state: GameState, slotIndex: number, local
     archetype,
     name: pack.customers[archetype].name,
     isVip: false,
+    speechLine: pack.customers[archetype].greeting,
+    speechTimer: 3.0,
     items,
     patience: 1,
     maxPatienceSec: basePatience * patienceBoost,
@@ -262,6 +272,7 @@ export interface TickEvents {
   grillReady: number[];
   grillBurnt: number[];
   steamerReady: number[];
+  takoyakiReady: boolean;
   drinkReady: boolean;
   customerLeft: number[];
   shiftEnded: boolean;
@@ -272,6 +283,7 @@ export function stepGame(state: GameState, dtSec: number, locale: Locale): TickE
     grillReady: [],
     grillBurnt: [],
     steamerReady: [],
+    takoyakiReady: false,
     drinkReady: false,
     customerLeft: [],
     shiftEnded: false,
@@ -304,7 +316,7 @@ export function stepGame(state: GameState, dtSec: number, locale: Locale): TickE
     }
   }
 
-  // Bamboo steamer progression
+  // Bamboo steamer & Takoyaki pan progression
   const steamSpeed = state.upgrades['steamer-bell'] ? 0.48 : 0.34;
   for (const slot of state.steamer) {
     if (slot.state !== 'cooking') continue;
@@ -312,6 +324,15 @@ export function stepGame(state: GameState, dtSec: number, locale: Locale): TickE
     if (slot.progress >= 1) {
       slot.state = 'ready';
       events.steamerReady.push(slot.index);
+    }
+  }
+
+  if (state.takoyaki.state === 'cooking') {
+    const takoSpeed = state.upgrades['fast-grill'] ? 0.46 : 0.32;
+    state.takoyaki.progress = Math.min(1, state.takoyaki.progress + dt * takoSpeed);
+    if (state.takoyaki.progress >= 1) {
+      state.takoyaki.state = 'ready';
+      events.takoyakiReady = true;
     }
   }
 
@@ -332,6 +353,9 @@ export function stepGame(state: GameState, dtSec: number, locale: Locale): TickE
 
     if (cust.enterProgress < 1) {
       cust.enterProgress = Math.min(1, cust.enterProgress + dt * 3.2);
+    }
+    if (cust.speechTimer > 0) {
+      cust.speechTimer = Math.max(0, cust.speechTimer - dt);
     }
 
     if (cust.mood === 'delighted' || cust.mood === 'leaving') {
@@ -444,6 +468,40 @@ export function tapSteamerSlot(state: GameState, index: number): 'started' | 'pl
   return 'cooking';
 }
 
+export function tapTakoyakiPan(state: GameState): 'started' | 'plated' | 'tray-full' | 'cooking' {
+  if (state.takoyaki.state === 'empty') {
+    state.takoyaki.state = 'cooking';
+    state.takoyaki.progress = 0;
+    return 'started';
+  }
+  if (state.takoyaki.state === 'ready') {
+    if (state.tray.length >= 4) return 'tray-full';
+    const item: ReadyTrayItem = {
+      id: `tray-${state.nextEntityId++}`,
+      dish: 'takoyaki',
+      perfectBonus: false,
+    };
+    state.tray.push(item);
+    state.selectedTrayId = item.id;
+    state.takoyaki.state = 'empty';
+    state.takoyaki.progress = 0;
+    return 'plated';
+  }
+  return 'cooking';
+}
+
+export function tapMochiPlatter(state: GameState): 'plated' | 'tray-full' {
+  if (state.tray.length >= 4) return 'tray-full';
+  const item: ReadyTrayItem = {
+    id: `tray-${state.nextEntityId++}`,
+    dish: 'mochi',
+    perfectBonus: false,
+  };
+  state.tray.push(item);
+  state.selectedTrayId = item.id;
+  return 'plated';
+}
+
 export function tapDrinkDispenser(state: GameState): 'started' | 'plated' | 'tray-full' | 'pouring' {
   if (state.drink.state === 'empty') {
     state.drink.state = 'pouring';
@@ -536,7 +594,7 @@ export interface ServeResult {
   perfectBonus: boolean;
 }
 
-export function serveCustomer(state: GameState, slotIndex: number): ServeResult {
+export function serveCustomer(state: GameState, slotIndex: number, locale: Locale = 'he'): ServeResult {
   const empty: ServeResult = {
     served: false,
     completedOrder: false,
@@ -592,7 +650,9 @@ export function serveCustomer(state: GameState, slotIndex: number): ServeResult 
     const allServed = customer.items.every((o) => o.served);
     if (allServed) {
       customer.mood = 'delighted';
-      customer.reactionTimer = 1.05;
+      customer.reactionTimer = 1.25;
+      customer.speechLine = TRANSLATIONS[locale].customers[customer.archetype].happy;
+      customer.speechTimer = 1.25;
       state.customersServed += 1;
     }
 

@@ -20,7 +20,9 @@ import {
   stepGame,
   tapDrinkDispenser,
   tapGrillSlot,
+  tapMochiPlatter,
   tapSteamerSlot,
+  tapTakoyakiPan,
   todaySeedString,
   UPGRADE_CATALOG,
 } from './game/engine.js';
@@ -47,6 +49,8 @@ const DISH_SPRITES: Record<DishId, string> = {
   gyoza: assetUrl('assets/dish-gyoza.png'),
   yakitori: assetUrl('assets/dish-yakitori.png'),
   matcha: assetUrl('assets/dish-matcha.png'),
+  takoyaki: assetUrl('assets/dish-takoyaki.png'),
+  mochi: assetUrl('assets/dish-mochi.png'),
 };
 
 const CUSTOMER_SPRITES: Record<CustomerArchetype, string> = {
@@ -57,6 +61,7 @@ const CUSTOMER_SPRITES: Record<CustomerArchetype, string> = {
 };
 
 const TIP_JAR_SPRITE = assetUrl('assets/prop-tip-jar.png');
+const LUCKY_CAT_SPRITE = assetUrl('assets/prop-lucky-cat.png');
 
 // Inject subpath-safe background asset URLs into CSS custom properties
 document.documentElement.style.setProperty('--bg-street', `url("${assetUrl('assets/bg-street.jpg')}")`);
@@ -184,8 +189,14 @@ function render(): void {
         })
         .join('');
 
+      const speechHtml =
+        c.speechTimer > 0 && c.speechLine
+          ? `<div class="customer-speech">${escapeHtml(c.speechLine)}</div>`
+          : '';
+
       return `
         <div class="customer-slot ${canServe ? 'can-serve' : ''} ${c.isVip ? 'vip' : ''} ${c.mood}" data-serve-slot="${idx}">
+          ${speechHtml}
           <div class="order-bubble">
             ${vipBanner}
             <div class="order-items-row">${itemsHtml}</div>
@@ -243,8 +254,13 @@ function render(): void {
               : locale === 'he'
                 ? '🔥 צולה...'
                 : '🔥 Sizzling';
+      const sparksHtml =
+        g.stage === 'raw' || g.stage === 'perfect'
+          ? '<div class="grill-sparks"><span></span><span></span><span></span></div>'
+          : '';
       return `
         <button class="grill-slot ${g.stage}" data-grill="${g.index}">
+          ${sparksHtml}
           ${g.stage === 'empty' ? '<span style="font-size:24px;">🍢</span>' : `<img src="${DISH_SPRITES.yakitori}" alt="Yakitori" />`}
           <span>${label}</span>
           ${g.stage !== 'empty' ? `<div class="mini-bar"><div class="mini-bar-fill" data-grill-bar="${g.index}" style="width:${pct}%;background:${barCol};"></div></div>` : ''}
@@ -258,37 +274,52 @@ function render(): void {
   const ramenReady = state.ramen.hasBowl && state.ramen.broth !== null && state.ramen.hasNoodles;
   const ramenToppingsIcons = state.ramen.toppings.map((tp) => TOPPING_ICONS[tp]).join(' ');
 
-  // Steamer + Matcha HTML
+  // Steamer + Takoyaki + Matcha + Sweet Mochi (2x2 cozy grid)
+  const gyozaSlot = state.steamer[0]!;
+  const gyozaPct = Math.round(gyozaSlot.progress * 100);
+  const gyozaLabel =
+    gyozaSlot.state === 'empty'
+      ? locale === 'he'
+        ? '🥟 גיוזה'
+        : '🥟 Gyoza'
+      : gyozaSlot.state === 'ready'
+        ? locale === 'he'
+          ? '✨ גיוזה מוכן!'
+          : '✨ Ready!'
+        : `${gyozaPct}%`;
+
+  const takoPct = Math.round(state.takoyaki.progress * 100);
+  const takoLabel =
+    state.takoyaki.state === 'empty'
+      ? locale === 'he'
+        ? '🐙 טאקויאקי'
+        : '🐙 Takoyaki'
+      : state.takoyaki.state === 'ready'
+        ? locale === 'he'
+          ? '✨ מוכן!'
+          : '✨ Ready!'
+        : `${takoPct}%`;
+
   const sidesHtml = `
-    ${state.steamer
-      .map((s) => {
-        const pct = Math.round(s.progress * 100);
-        const label =
-          s.state === 'empty'
-            ? locale === 'he'
-              ? 'אדה גיוזה'
-              : 'Steam'
-            : s.state === 'ready'
-              ? locale === 'he'
-                ? '✨ מוכן!'
-                : '✨ Ready!'
-              : `${pct}%`;
-        return `
-          <button class="side-slot ${s.state}" data-steamer="${s.index}">
-            <img src="${DISH_SPRITES.gyoza}" alt="Gyoza" style="opacity:${s.state === 'empty' ? 0.55 : 1};" />
-            <span data-steamer-label="${s.index}">${label}</span>
-            ${s.state === 'cooking' ? `<div class="mini-bar"><div class="mini-bar-fill" data-steamer-bar="${s.index}" style="width:${pct}%;background:#10b981;"></div></div>` : ''}
-          </button>
-        `;
-      })
-      .join('')}
+    <button class="side-slot ${gyozaSlot.state}" data-steamer="0">
+      ${gyozaSlot.state !== 'empty' ? '<div class="steam-wisps"><span></span><span></span><span></span></div>' : ''}
+      <img src="${DISH_SPRITES.gyoza}" alt="Gyoza" style="opacity:${gyozaSlot.state === 'empty' ? 0.65 : 1};" />
+      <span data-steamer-label="0">${gyozaLabel}</span>
+      ${gyozaSlot.state === 'cooking' ? `<div class="mini-bar"><div class="mini-bar-fill" data-steamer-bar="0" style="width:${gyozaPct}%;background:#10b981;"></div></div>` : ''}
+    </button>
+    <button class="side-slot ${state.takoyaki.state}" data-takoyaki="1">
+      ${state.takoyaki.state !== 'empty' ? '<div class="steam-wisps"><span></span><span></span><span></span></div>' : ''}
+      <img src="${DISH_SPRITES.takoyaki}" alt="Takoyaki" style="opacity:${state.takoyaki.state === 'empty' ? 0.65 : 1};" />
+      <span data-takoyaki-label="1">${takoLabel}</span>
+      ${state.takoyaki.state === 'cooking' ? `<div class="mini-bar"><div class="mini-bar-fill" data-takoyaki-bar="1" style="width:${takoPct}%;background:#f59e0b;"></div></div>` : ''}
+    </button>
     <button class="side-slot ${state.drink.state}" data-drink="1">
-      <img src="${DISH_SPRITES.matcha}" alt="Matcha" style="opacity:${state.drink.state === 'empty' ? 0.55 : 1};" />
+      <img src="${DISH_SPRITES.matcha}" alt="Matcha" style="opacity:${state.drink.state === 'empty' ? 0.65 : 1};" />
       <span data-drink-label="1">${
         state.drink.state === 'empty'
           ? locale === 'he'
-            ? 'מזוג מאצ׳ה'
-            : 'Pour Tea'
+            ? '🧋 מאצ׳ה'
+            : '🧋 Matcha'
           : state.drink.state === 'ready'
             ? locale === 'he'
               ? '✨ מוכן!'
@@ -296,6 +327,10 @@ function render(): void {
             : `${Math.round(state.drink.progress * 100)}%`
       }</span>
       ${state.drink.state === 'pouring' ? `<div class="mini-bar"><div class="mini-bar-fill" data-drink-bar="1" style="width:${Math.round(state.drink.progress * 100)}%;background:#22c55e;"></div></div>` : ''}
+    </button>
+    <button class="side-slot" data-mochi="1">
+      <img src="${DISH_SPRITES.mochi}" alt="Mochi" />
+      <span>${locale === 'he' ? '🍡 מוצ׳י (מיד)' : '🍡 Mochi'}</span>
     </button>
   `;
 
@@ -462,13 +497,19 @@ function render(): void {
         </button>
         <button class="hud-btn" data-action="open-shop">✨ ${locale === 'he' ? 'שדרוגים' : 'Shop'}</button>
         <button class="hud-btn" data-action="toggle-lang">🌐 ${locale === 'he' ? 'EN' : 'עב'}</button>
-        <button class="hud-btn" data-action="toggle-mute">${audio.muted ? '🔇' : '🔊'}</button>
+        <button class="hud-btn" data-action="toggle-music" title="Lo-Fi Music">${audio.musicMuted ? '🔇🎵' : '🎵'}</button>
+        <button class="hud-btn" data-action="toggle-mute" title="SFX">${audio.muted ? '🔇' : '🔊'}</button>
       </div>
     </div>
 
     <section class="street-scene">
       <div class="street-glow"></div>
       <div class="customers-row">${customersHtml}</div>
+      ${
+        state.upgrades['lucky-cat']
+          ? `<div class="lucky-cat-widget"><img src="${LUCKY_CAT_SPRITE}" alt="Lucky Cat" /><span class="lucky-cat-tag">+30% טיפ</span></div>`
+          : ''
+      }
       <div class="tip-jar-widget ${jarJiggleTimer > 0 ? 'jiggle' : ''}">
         <img src="${TIP_JAR_SPRITE}" alt="Tip Jar" />
         <span class="tip-jar-label">+$${state.nightTips}</span>
@@ -494,7 +535,8 @@ function render(): void {
             <button class="prep-btn" style="flex:0;padding:2px 8px;font-size:11px;" data-ramen-clear="1">${escapeHtml(t.trashBtn)}</button>
           </div>
           <div class="ramen-workbench">
-            <div class="ramen-preview">
+            <div class="ramen-preview" style="position:relative;">
+              ${ramenReady ? '<div class="steam-wisps"><span></span><span></span><span></span></div>' : ''}
               ${
                 state.ramen.hasBowl
                   ? `<img src="${ramenImg}" alt="Ramen" style="opacity:${state.ramen.broth && state.ramen.hasNoodles ? 1 : 0.65};" />
@@ -578,6 +620,7 @@ function handleIncomingWhatsAppMessage(rawText: string): void {
 
 function bindEvents(root: HTMLElement): void {
   root.querySelector('[data-action="start"]')?.addEventListener('click', () => {
+    audio.startMusic();
     audio.playBell();
     lastFeedbackGiven = null;
     startNightShift(state, locale);
@@ -587,6 +630,7 @@ function bindEvents(root: HTMLElement): void {
 
   root.querySelector('[data-action="next-night"]')?.addEventListener('click', () => {
     state.day += 1;
+    audio.startMusic();
     audio.playBell();
     lastFeedbackGiven = null;
     startNightShift(state, locale);
@@ -650,6 +694,11 @@ function bindEvents(root: HTMLElement): void {
     render();
   });
 
+  root.querySelector('[data-action="toggle-music"]')?.addEventListener('click', () => {
+    audio.toggleMusic();
+    render();
+  });
+
   root.querySelector('[data-action="toggle-optin"]')?.addEventListener('click', () => {
     alertPrefs.optedIn = !alertPrefs.optedIn;
     render();
@@ -680,6 +729,22 @@ function bindEvents(root: HTMLElement): void {
       else if (res === 'plated') audio.playBell();
       render();
     });
+  });
+
+  // Takoyaki pan
+  root.querySelector('[data-takoyaki]')?.addEventListener('click', () => {
+    const res = tapTakoyakiPan(state);
+    if (res === 'started') audio.playSizzle();
+    else if (res === 'plated') audio.playBell();
+    render();
+  });
+
+  // Sweet Mochi instant platter
+  root.querySelector('[data-mochi]')?.addEventListener('click', () => {
+    if (tapMochiPlatter(state) === 'plated') {
+      audio.playPop(760);
+    }
+    render();
   });
 
   // Matcha dispenser
@@ -725,12 +790,92 @@ function bindEvents(root: HTMLElement): void {
     render();
   });
 
-  // Serving tray
+function tryServeSlot(idx: number): void {
+  const res = serveCustomer(state, idx, locale);
+  if (res.served) {
+    audio.playCoinServe(res.combo);
+    funnel.track('dish_served', { day: state.day, combo: res.combo, vip: res.isVip });
+    jarJiggleTimer = 0.45;
+    const xPct = 20 + idx * 30;
+    pushFloat(
+      `+$${res.coinsAwarded} ${res.isVip ? '⭐VIP!' : ''}${res.combo >= 2 ? ` 🔥×${res.combo}` : ''}`,
+      '#fde047',
+      xPct,
+      36,
+    );
+    render();
+  }
+}
+
+  // Serving tray: 1-tap select + smooth Pointer Drag-and-Drop directly onto any customer!
   root.querySelectorAll<HTMLElement>('[data-select-tray]').forEach((el) => {
-    el.addEventListener('click', () => {
-      state.selectedTrayId = el.dataset.selectTray ?? null;
-      audio.playPop(600);
-      render();
+    el.addEventListener('pointerdown', (e) => {
+      if ((e.target as HTMLElement).closest('[data-discard-tray]')) return;
+      const trayId = el.dataset.selectTray ?? null;
+      if (!trayId) return;
+      const trayItem = state.tray.find((item) => item.id === trayId);
+      if (!trayItem) return;
+
+      state.selectedTrayId = trayId;
+      const startX = e.clientX;
+      const startY = e.clientY;
+      let dragging = false;
+      let ghost: HTMLDivElement | null = null;
+      let hoveredSlot: HTMLElement | null = null;
+
+      const clearHover = (): void => {
+        if (hoveredSlot) {
+          hoveredSlot.classList.remove('drop-hover');
+          hoveredSlot = null;
+        }
+      };
+
+      const onMove = (ev: PointerEvent): void => {
+        const dx = ev.clientX - startX;
+        const dy = ev.clientY - startY;
+        if (!dragging && Math.hypot(dx, dy) > 10) {
+          dragging = true;
+          ghost = document.createElement('div');
+          ghost.className = 'drag-ghost';
+          ghost.innerHTML = `<img src="${DISH_SPRITES[trayItem.dish]}" alt="" />`;
+          document.body.appendChild(ghost);
+        }
+        if (dragging && ghost) {
+          ghost.style.left = `${ev.clientX}px`;
+          ghost.style.top = `${ev.clientY}px`;
+          clearHover();
+          const under = document.elementFromPoint(ev.clientX, ev.clientY)?.closest<HTMLElement>('[data-serve-slot]') ?? null;
+          if (under) {
+            hoveredSlot = under;
+            hoveredSlot.classList.add('drop-hover');
+          }
+        }
+      };
+
+      const onUp = (ev: PointerEvent): void => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointercancel', onUp);
+        clearHover();
+        if (ghost) {
+          ghost.remove();
+          ghost = null;
+        }
+        if (dragging) {
+          const under = document.elementFromPoint(ev.clientX, ev.clientY)?.closest<HTMLElement>('[data-serve-slot]');
+          if (under && under.dataset.serveSlot !== undefined) {
+            tryServeSlot(Number(under.dataset.serveSlot));
+            return;
+          }
+        } else {
+          audio.playPop(600);
+          render();
+        }
+      };
+
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onUp);
     });
   });
 
@@ -744,24 +889,10 @@ function bindEvents(root: HTMLElement): void {
     });
   });
 
-  // Serve customers
+  // Serve customers via 1-tap
   root.querySelectorAll<HTMLElement>('[data-serve-slot]').forEach((el) => {
     el.addEventListener('click', () => {
-      const idx = Number(el.dataset.serveSlot);
-      const res = serveCustomer(state, idx);
-      if (res.served) {
-        audio.playCoinServe(res.combo);
-        funnel.track('dish_served', { day: state.day, combo: res.combo, vip: res.isVip });
-        jarJiggleTimer = 0.45;
-        const xPct = 20 + idx * 30;
-        pushFloat(
-          `+$${res.coinsAwarded} ${res.isVip ? '⭐VIP!' : ''}${res.combo >= 2 ? ` 🔥×${res.combo}` : ''}`,
-          '#fde047',
-          xPct,
-          36,
-        );
-        render();
-      }
+      tryServeSlot(Number(el.dataset.serveSlot));
     });
   });
 
@@ -828,6 +959,14 @@ function updateLiveMeters(): void {
     if (lbl) lbl.textContent = `${pct}%`;
   }
 
+  if (state.takoyaki.state === 'cooking') {
+    const pct = Math.round(state.takoyaki.progress * 100);
+    const bar = document.querySelector<HTMLElement>('[data-takoyaki-bar="1"]');
+    const lbl = document.querySelector<HTMLElement>('[data-takoyaki-label="1"]');
+    if (bar) bar.style.width = `${pct}%`;
+    if (lbl) lbl.textContent = `${pct}%`;
+  }
+
   if (state.drink.state === 'pouring') {
     const pct = Math.round(state.drink.progress * 100);
     const bar = document.querySelector<HTMLElement>('[data-drink-bar="1"]');
@@ -838,10 +977,16 @@ function updateLiveMeters(): void {
 }
 
 function getStructuralSignature(): string {
-  const custSig = state.customers.map((c) => (c ? `${c.id}:${c.mood}:${c.items.map((o) => o.served ? '1' : '0').join('')}` : '-')).join('|');
+  const custSig = state.customers
+    .map((c) =>
+      c
+        ? `${c.id}:${c.mood}:${c.speechTimer > 0 ? 'S' : '0'}:${c.items.map((o) => (o.served ? '1' : '0')).join('')}`
+        : '-',
+    )
+    .join('|');
   const grillSig = state.grill.map((g) => g.stage).join(',');
   const steamSig = state.steamer.map((s) => s.state).join(',');
-  return `${state.phase}|${custSig}|${grillSig}|${steamSig}|${state.drink.state}|${state.combo}|${state.vipQueue.length}`;
+  return `${state.phase}|${custSig}|${grillSig}|${steamSig}|${state.takoyaki.state}|${state.drink.state}|${state.combo}|${state.vipQueue.length}`;
 }
 
 // Main game loop: 60fps in-place meter updates + full DOM render ONLY when structure changes
@@ -858,7 +1003,7 @@ function tick(now: number): void {
 
   if (state.phase === 'playing' && !showShopModal && !showWhatsAppModal) {
     const ev = stepGame(state, dtSec, locale);
-    if (ev.grillReady.length > 0 || ev.steamerReady.length > 0 || ev.drinkReady) {
+    if (ev.grillReady.length > 0 || ev.steamerReady.length > 0 || ev.takoyakiReady || ev.drinkReady) {
       audio.playBell();
     }
     if (ev.grillBurnt.length > 0) {

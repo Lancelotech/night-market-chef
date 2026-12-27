@@ -54,6 +54,8 @@ const DISH_KEYWORDS: Array<{ dish: DishId; patterns: RegExp[] }> = [
   { dish: 'gyoza', patterns: [/גיוזה/i, /דאמפלינג/i, /gyoza/i, /dumpling/i] },
   { dish: 'yakitori', patterns: [/שיפוד/i, /יקיטורי/i, /yakitori/i, /skewer/i, /גריל/i] },
   { dish: 'matcha', patterns: [/מאצ.?ה/i, /בובה/i, /תה/i, /matcha/i, /boba/i, /tea/i] },
+  { dish: 'takoyaki', patterns: [/טאקויאקי/i, /טקויאקי/i, /takoyaki/i] },
+  { dish: 'mochi', patterns: [/מוצ.?י/i, /קינוח/i, /mochi/i, /dessert/i] },
 ];
 
 export function parseWhatsAppIncomingText(text: string, locale: Locale): WhatsAppIncomingAction {
@@ -134,7 +136,7 @@ export function parseUrlContext(search: string): ParsedWhatsAppUrlContext {
   const vipDishesRaw = params.get('vipDishes');
   let incomingVipOrder: ParsedWhatsAppUrlContext['incomingVipOrder'] = null;
   if (vipFriend && vipDishesRaw) {
-    const allowed: DishId[] = ['shoyu-ramen', 'spicy-ramen', 'gyoza', 'yakitori', 'matcha'];
+    const allowed: DishId[] = ['shoyu-ramen', 'spicy-ramen', 'gyoza', 'yakitori', 'matcha', 'takoyaki', 'mochi'];
     const parsed = vipDishesRaw
       .split(',')
       .map((s) => s.trim() as DishId)

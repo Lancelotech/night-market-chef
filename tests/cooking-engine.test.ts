@@ -13,7 +13,9 @@ import {
   stepGame,
   tapDrinkDispenser,
   tapGrillSlot,
+  tapMochiPlatter,
   tapSteamerSlot,
+  tapTakoyakiPan,
 } from '../src/game/engine.js';
 
 describe('Night Market Chef core engine', () => {
@@ -94,5 +96,27 @@ describe('Night Market Chef core engine', () => {
     expect(ev.shiftEnded).toBe(true);
     expect(state.phase).toBe('summary');
     expect(state.lastSummary?.seed).toBe('2026-12-27');
+  });
+
+  it('cooks takoyaki pan, serves instant mochi platter, and updates customer speech lines', () => {
+    const state = createInitialGameState('2026-12-27');
+    queueWhatsAppVipOrder(state, 'עומר', ['takoyaki', 'mochi']);
+    startNightShift(state, 'he');
+
+    const guest = state.customers[0];
+    expect(guest?.speechLine.length).toBeGreaterThan(0);
+
+    expect(tapTakoyakiPan(state)).toBe('started');
+    for (let i = 0; i < 36; i++) stepGame(state, 0.1, 'he');
+    expect(state.takoyaki.state).toBe('ready');
+    expect(tapTakoyakiPan(state)).toBe('plated');
+
+    expect(tapMochiPlatter(state)).toBe('plated');
+    const r1 = serveCustomer(state, 0, 'he');
+    const r2 = serveCustomer(state, 0, 'he');
+    expect(r1.served).toBe(true);
+    expect(r2.completedOrder).toBe(true);
+    expect(guest?.mood).toBe('delighted');
+    expect(guest?.speechTimer).toBeGreaterThan(0);
   });
 });
