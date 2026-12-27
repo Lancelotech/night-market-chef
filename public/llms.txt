@@ -1,0 +1,11 @@
+# Night Market Chef
+
+Cozy 2D illustrated street-food cooking simulation built by Night Market Chef Studio.
+
+## Features
+- Tactile yakitori charcoal grill with live sizzle timing (Raw -> Golden Perfect -> Burnt)
+- Interactive ramen bowl assembly (Shoyu & Spicy Miso broths, noodles, toppings)
+- Steaming bamboo dumplings (gyoza) & iced matcha boba tea
+- Quirky illustrated twilight customers + VIP Food Critic Daily Shift Seed
+- WhatsApp Viral Night Certificate + Live WhatsApp Friend VIP Orders (Opt-In alerts capped at 3/day)
+- Bilingual Hebrew (RTL) & English (LTR) with 40-language i18n architecture

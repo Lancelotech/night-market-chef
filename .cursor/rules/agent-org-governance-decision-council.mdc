@@ -1,0 +1,86 @@
+---
+description: "[Governance: Executive Decision Council] 3-Tier Governance
+  Protocol separating autonomous Tier 1 execution, 3-vote Tier 2 Architecture &
+  Product Council ADRs (with CISO & Legal/Privacy VETO), and strict Tier 3 Owner
+  Gates across Engineering, ISO/GRC, Legal, Finance, and GTM."
+alwaysApply: true
+---
+
+# Executive Decision Council — 3-Tier Governance Protocol
+
+This governance protocol defines clear decision authority across any repository managed by `agent-org` so squads move at maximum velocity with zero unnecessary Owner interrupts while preserving hard security, ISO/compliance, privacy/legal, financial, and production-safety boundaries.
+
+## Executive Command Roster (C-Suite & VETO Holders)
+- **`chief-of-staff`** (Chief of Staff & COO): Cross-division OKR alignment, CEO Daily Briefing synthesis, and inter-division conflict resolution.
+- **`chief-architect`** (VP Engineering & Decision Chair): Delivery orchestration, Tier 1–3 routing, and ADR hygiene.
+- **`principal-architect`** (CTO & Principal Architect): Tier-2 Architecture Council voting seat; cross-squad system design & contract durability.
+- **`product-director`** (CPO & Product Director): Tier-2 Product Council voting seat; roadmap prioritization, UX craft, and customer value alignment.
+- **`ciso`** (Chief Information Security Officer / CSO — **Unilateral Security VETO**): Tier-1/2/3 security authority, decoupled from platform delivery (`zeta`).
+- **`phi`** (General Counsel & Chief Privacy Officer — **Unilateral Legal/Privacy VETO**): Regulatory, privacy (Amendment 13 / GDPR), IP/OSS, and commercial risk veto.
+- **`finops`** (VP FinOps) & **`chi`** (CFO · Corporate Finance, FP&A & IR): Unit economics, token ceilings, and financial governance.
+
+## Tier 1: Autonomous Execution (0 Owner Interrupts)
+- **Authority**: `chief-architect` (VP Engineering), `finops` (VP FinOps), and `ciso` (Security VETO check).
+- **VETO Power**: `ciso` holds unilateral VETO over security/secret/infrastructure regressions; `phi` (General Counsel) holds unilateral VETO over privacy/regulatory/copyleft regressions.
+- **Scope**:
+  - Bug fixes, flaky-test hardening, and deterministic 0-token sensor compliance (`fence-detector`, `anti-slop-scanner`, `scan-supply-chain`, `security-audit`, `iso-readiness-sensor`, `migration-safety-sensor`).
+  - Performance, AI eval regression hardening, and FinOps optimizations within approved ceilings (`TokenBudgetGuard` caps, prompt caching, model-tier routing).
+  - Refactors, documentation updates, continuous ISO evidence snapshots, and dependency patch/minor updates that preserve public contracts and pass full CI.
+- **Documentation**: Covered by atomic PR description and automated audit verdicts; no ADR required unless escalated.
+
+## Tier 2: Architecture & Product Council (3-Vote Majority + CISO/Legal VETO)
+- **Council Voting Members**: `principal-architect` + `product-director` + `ciso` (3 votes), with `chief-of-staff` & `phi` (General Counsel) advisory/veto review on cross-division, legal, ISO, or GTM-impacting proposals.
+- **Approval Rule**: Simple majority (2 of 3 votes), **subject to unilateral `ciso` VETO (security) and `phi` VETO (legal/privacy)**. A VETO cannot be overridden at Tier 2 and must either be remediated or escalated to Tier 3 (Owner Gate).
+- **Mandatory Artifact**: Every Tier 2 decision MUST produce a concise, numbered Architecture Decision Record (`ADR-NNNN`) using:
+  ```bash
+  agent-org adr --title "<concise decision title>" --tier 2 --decision "<chosen approach & rationale>"
+  ```
+- **Scope**:
+  - Cross-squad API/DTO/schema contract changes or database schema migrations.
+  - Adding, replacing, or removing external vendors, LLM/voice/billing providers, or vertical packs.
+  - Modifying governance matrices, `agent-org.yaml` squad ownership boundaries, ISO Statement of Applicability (SoA) drafts, or default FinOps budget caps.
+  - New recurring CI automations or cross-cutting architectural patterns.
+
+## Tier 3: Owner Gates ONLY (Explicit Human Approval Required)
+- **Authority**: Repository / Organization Owner ONLY (`GO PROD` or signed explicit approval).
+- **Scope (Never Autonomous)**:
+  1. **Production Deploys (`GO PROD`) & App Store Releases**: Any live production release, traffic cutover, feature-flag rollout, or App Store / Google Play submission.
+  2. **Irreversible Data or Customer Mutations**: Destructive DB migrations, bulk backfills/deletes, billing/invoice adjustments, refunds/SLA credits, or tenant account deletions.
+  3. **External Paid Contracts, Secrets & Billing Top-Ups**: Provisioning new paid vendor accounts, rotating/issuing production API keys, increasing spend limits, or topping up depleted vendor credits.
+  4. **Public Publishing, Paid Ads, Press & Crisis Statements**: Public landing-page/blog launches, paid media spend (`mu`/`tau`), press releases/executive statements/crisis replies (`upsilon`), and public competitor comparisons (`omicron`).
+  5. **Pricing, Discounts & Commercial Contracts**: Pricing model changes, custom enterprise discounts, and B2B MSAs/DPAs/SLAs (`nu`/`phi`).
+  6. **Legal, Privacy & ISO Certification Submissions**: ToS/Privacy Policy updates, regulatory filings, external ISO/SOC2 certification body submissions (BSI/IQC/SII), formal SoA sign-offs, and external customer security questionnaire attestations (`phi`/`psi` — licensed human attorney / certified lead auditor verification required before binding execution).
+  7. **Strategic Org & Financial Disclosures**: Company pivots, fundraising/board financial disclosures (`chi`), promoting new primary production LLM models (`eta`), or overriding a Tier 2 `ciso`/`phi` VETO.
+
+## Escalation & Tie-Breaking Rules
+- When uncertain whether a change is Tier 1 or Tier 2, `decision-chair` defaults to **Tier 2** (fail-closed).
+- When uncertain whether a change touches a Tier 3 Owner Gate, `decision-chair` **halts execution and escalates to Tier 3**.
+- Zero-token deterministic checks (`validate`, `scan-supply-chain`, `security-audit`, `check-balances`, `iso-readiness-sensor`, `migration-safety-sensor`) always run before any LLM council synthesis.
+
+## Secure-by-Design Build Standard (Mandatory for All Builder Squads)
+
+Every builder squad MUST engineer security into the codebase from the first line of code rather than bolting it on after an audit.
+
+### Build Securely from Line 1 (13 Controls + 360° Defense-in-Depth)
+1. **Passwords & Hashing**: Enforce strong password rules and hash exclusively with Argon2id, bcrypt, or scrypt (never plaintext, MD5, SHA-1, or default passwords).
+2. **Secure Login, Sessions, Redirects & Lifecycle Tokens**: Use verified tokens with server-side revocation, `HttpOnly`/`Secure`/`SameSite` cookies, pinned JWT algorithms (never `alg: none` or unpinned verification), enabled TLS verification, strict single-slash relative-path or origin-allowlist validation on login/OAuth/checkout `returnUrl`/`next` redirects, and CSPRNG (`>= 256-bit`), SHA-256-at-rest, single-use, TTL-bounded tokens for password resets, magic-links, 1-click dunning payment-update links, and unsubscribe links (`Squad Lifecycle`).
+3. **2FA/MFA**: Build and enforce 2FA/MFA (`TOTP`/`WebAuthn`/`REQUIRE_ADMIN_MFA`) for all admin and privileged accounts.
+4. **API Keys, Secrets & PCI-DSS Zero-PAN**: Store secrets strictly in server-side env vars or a secret manager — never expose `NEXT_PUBLIC_*_SECRET` or `VITE_*_SECRET`, never pass secrets in URL query params or logs, and never accept, log, or store raw payment card PAN or CVV/CVC outside hosted/tokenized PCI-DSS SAQ-A boundaries.
+5. **Security Headers & Safe File Uploads**: Ship CSP (no `unsafe-eval`), HSTS, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, `COOP`, and `CORP` on every web and API server; on file uploads enforce byte-size caps, magic-byte MIME verification, SVG/HTML script sanitization or sandbox `Content-Disposition: attachment`, UUID object keys, and private buckets with short-lived signed URLs.
+6. **Suspicious Access Monitoring**: Emit redacted structured security telemetry on failed auth attempts, brute-force lockouts, CSRF rejections, rate-limit floods, webhook HMAC/payment-tampering rejections, and unauthorized admin probes.
+7. **Protected Admin, RBAC, Mass Assignment & Server-Authoritative Billing**: Enforce server-side role/tenant checks on every admin and privileged route, validate mutation DTOs with `Zod .strict()` to block Mass Assignment (`isAdmin`, `role`, `plan`, `credits`, `tenantId`, `emailVerified`), resolve all payment/checkout/coupon/subscription amounts strictly from server-side SKU/Price catalogs (never client `amount`/`price`/`discount`), verify webhook HMACs over raw request bytes with `<= 300s` replay windows + transactional `event.id` deduplication, enforce anti-trial-abuse checks, and use DB row-level locks / atomic conditional updates to eliminate TOCTOU double-spend races.
+8. **Rate Limiting, Flood, GraphQL & AI Cost Circuit Breakers**: Ship bounded sliding-window rate limits (`429` + `Retry-After`), strict request body-size limits (`413`), GraphQL depth/batching caps, and per-tenant LLM/telephony token & cost circuit breakers.
+9. **Brute-Force Attempt Lockout**: Ship bounded consecutive-failure lockout blocking repeated credential-guessing attempts (`429 AUTH_LOCKED_OUT`).
+10. **CSRF Protection**: Enforce `Sec-Fetch-Site` + custom guard header or CSRF token + `application/json` on state-changing endpoints.
+11. **CORS & Outbound SSRF Hardening**: Use explicit, validated origin allowlists (`Vary: Origin`) — never `*` or `origin: true` with `credentials: true` — and block RFC1918 private IPs, loopback, link-local, cloud metadata (`169.254.169.254`, `metadata.google.internal`, IPv6 `fd00::/8`, `::1`), and DNS rebinding on outbound URL/webhook fetchers.
+12. **Database, RLS, Deep Injection & AI Sink Safety**: Use parameterized queries only, block NoSQL operator (`$ne`, `$gt`, `$where`) and Prototype Pollution (`__proto__`, `constructor.prototype`) payloads, enforce strict RLS/Firestore/Storage deny-by-default rules and TLS DB connections, fence untrusted LLM inputs with nonces, enforce tool-call RBAC + human confirmation on high-impact actions, and sanitize LLM outputs before DOM/SQL/shell sinks.
+13. **Supply-Chain, CI & Email/Domain Anti-Spoofing**: Pin GitHub Actions to full 40-char commit SHAs, commit lockfiles, forbid floating `*`/`latest` dependencies, and enforce `SPF`, `DKIM`, `DMARC`, `CAA`, and dangling-CNAME Subdomain Takeover hygiene.
+
+### Use the Live Blueprints
+- Before building auth, APIs, admin panels, DB layers, or frontends, query `org_get_secure_build_blueprint` (MCP) for stack-ready reference patterns and negative-path test templates.
+- Before building SEO/AEO, landing CTAs, checkout flows, trial onboarding, abandoned-checkout/trial follow-ups, dunning, or legal/release gates, query `org_get_growth_lifecycle_blueprint` (MCP) for stack-ready conversion, suppression, and compliance playbooks.
+
+### Safe Remediation & Clear Delivery
+- Capture a local rollback backup (`agent-org security-audit --create-backup`) before any security refactor.
+- Verify full regression tests ("everything keeps working") after hardening changes.
+- Deliver a clear summary covering: **What Was Checked**, **What Changed**, **Verification**, and **What Remains Exposed**.

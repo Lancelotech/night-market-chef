@@ -1,0 +1,140 @@
+version: "1"
+organization:
+  name: night-market-chef
+  repo: Lancelotech/night-market-chef
+  baseBranch: main
+
+packs:
+  - mobile-apps
+  - game-studio
+
+prGuardrails:
+  maxNetLoc: 350
+  requireSingleSquad: true
+  blockOnCritical: true
+  enableFenceDetector: true
+  enableAntiSlopScanner: true
+  enableSupplyChainScanner: true
+  enableSecurityAuditScanner: true
+  enableMigrationSafetyScanner: true
+  enableIsoReadinessScanner: false
+  antiSlopIncludeGlobs:
+    - "src/ui/**/*.ts"
+    - "**/*.css"
+
+tokenBudget:
+  maxInputTokensPerLens: 24000
+  maxOutputTokensPerLens: 4096
+  maxTotalInputTokens: 120000
+  shortCircuitDocsAndLockfiles: true
+  shortCircuitOnDeterministicBlock: false
+
+providers:
+  priority:
+    - gemini
+    - anthropic
+    - openai
+    - local-gpu
+  timeoutMs: 45000
+  maxRetries: 2
+  waterfall:
+    enabled: true
+    cooldownMs: 3600000
+    maxDailySpendUsd: 0
+    fastFailOnQuotaOrBilling: true
+
+lenses:
+  enabled:
+    - security
+    - supply-chain-redteam
+    - logic-concurrency
+    - contracts-data
+    - performance-scalability
+    - mobile-platform-craft
+    - anti-slop-ui
+    - product-ux-a11y
+    - test-quality
+    - legal-privacy-compliance
+    - runtime-observability
+    - lifecycle-conversion-retention
+    - financial-unit-economics
+  modelTiers:
+    lifecycle-conversion-retention: balanced
+    financial-unit-economics: balanced
+
+growthOps:
+  enabled: true
+  profile: hybrid
+  defaultAutonomy: L1
+  agentAutonomyOverrides:
+    meta-ops: L2
+    seo-aeo: L2
+  modules:
+    metaOps: true
+    pnlAds: false
+    seoAeo: true
+    communityMedia: true
+    lifecycleVoc: true
+    asoReviews: true
+    bizDev: true
+    storePublishing: true
+  unitEconomics:
+    currency: USD
+    paymentFeePct: 2.9
+    storeCommissionPct: 15
+    targetMer: 3.0
+    minRoasD30: 1.5
+  seoAeo:
+    locales:
+      - he-IL
+      - en-US
+      - es-ES
+      - pt-BR
+      - ja-JP
+      - ko-KR
+      - de-DE
+      - fr-FR
+    indexNowEnabled: true
+    codeGroundRoots:
+      - src/game/
+      - src/whatsapp/
+      - src/i18n/
+  connectors:
+    playConsoleSecretEnv: NMC_PLAY_CONSOLE_KEY
+    appStoreSecretEnv: NMC_APP_STORE_KEY
+    indexNowKeyEnv: NMC_INDEXNOW_KEY
+
+squads:
+  - id: cooking-core
+    name: Squad Cooking Core — Tactile Grill, Ramen Assembly & Upgrades
+    leadRole: sub-manager-lead
+    ownership:
+      - "src/game/**"
+  - id: whatsapp-social
+    name: Squad WhatsApp Social — Daily Shift Seed, VIP Friend Orders & 40-Language i18n
+    leadRole: sub-manager-lead
+    ownership:
+      - "src/whatsapp/**"
+      - "src/i18n/**"
+  - id: delta
+    name: Squad Delta — Illustrated Night Market Stall UI & Assets
+    leadRole: sub-manager-lead
+    ownership:
+      - "src/ui/**"
+      - "src/main.ts"
+      - "index.html"
+      - "public/**"
+  - id: zeta
+    name: Squad Zeta — Packaging, Capacitor Mobile & Multi-Store Releases
+    leadRole: sub-manager-lead
+    ownership:
+      - "package.json"
+      - "tsconfig.json"
+      - "vite.config.ts"
+      - "capacitor.config.ts"
+      - "README.md"
+  - id: theta
+    name: Squad Theta — Automated Cooking & WhatsApp Verification
+    leadRole: sub-manager-lead
+    ownership:
+      - "tests/**"

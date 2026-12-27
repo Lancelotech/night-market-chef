@@ -1,0 +1,824 @@
+import { CozyAudioEngine } from './game/audio.js';
+import {
+  buyUpgrade,
+  createInitialGameState,
+  discardTrayItem,
+  queueWhatsAppVipOrder,
+  ramenAddNoodles,
+  ramenClear,
+  ramenPlateToTray,
+  ramenSetBroth,
+  ramenToggleTopping,
+  serveCustomer,
+  startNightShift,
+  stepGame,
+  tapDrinkDispenser,
+  tapGrillSlot,
+  tapSteamerSlot,
+  todaySeedString,
+  UPGRADE_CATALOG,
+} from './game/engine.js';
+import type { CustomerArchetype, DishId, FloatingFeedback, GameState, Locale, RamenTopping } from './game/types.js';
+import { TRANSLATIONS } from './i18n/translations.js';
+import {
+  buildFriendVipOrderInviteUrl,
+  buildNightShareCard,
+  canSendRareVipAlert,
+  createDefaultAlertPrefs,
+  MAX_PROACTIVE_WA_ALERTS_PER_DAY,
+  parseUrlContext,
+  parseWhatsAppIncomingText,
+  recordRareVipAlertSent,
+} from './whatsapp/whatsapp-orders.js';
+
+const DISH_SPRITES: Record<DishId, string> = {
+  'shoyu-ramen': '/assets/dish-shoyu-ramen.png',
+  'spicy-ramen': '/assets/dish-spicy-ramen.png',
+  gyoza: '/assets/dish-gyoza.png',
+  yakitori: '/assets/dish-yakitori.png',
+  matcha: '/assets/dish-matcha.png',
+};
+
+const CUSTOMER_SPRITES: Record<CustomerArchetype, string> = {
+  fox: '/assets/customer-fox.png',
+  grandma: '/assets/customer-grandma.png',
+  cyclist: '/assets/customer-cyclist.png',
+  critic: '/assets/customer-critic.png',
+};
+
+const TOPPING_ICONS: Record<RamenTopping, string> = {
+  egg: '🥚',
+  chashu: '🥩',
+  scallions: '🌿',
+};
+
+let locale: Locale = 'he';
+const audio = new CozyAudioEngine();
+
+const urlCtx = parseUrlContext(window.location.search);
+const initialSeed = urlCtx.seed ?? todaySeedString();
+const state: GameState = createInitialGameState(initialSeed, urlCtx.rival);
+if (urlCtx.incomingVipOrder) {
+  queueWhatsAppVipOrder(state, urlCtx.incomingVipOrder.friendName, urlCtx.incomingVipOrder.items);
+}
+
+const alertPrefs = createDefaultAlertPrefs(todaySeedString());
+const floatingFeedbacks: FloatingFeedback[] = [];
+let showShopModal = false;
+let showWhatsAppModal = false;
+let jarJiggleTimer = 0;
+
+interface ChatMessage {
+  sender: 'user' | 'bot';
+  text: string;
+}
+
+const waMessages: ChatMessage[] = [
+  {
+    sender: 'bot',
+    text: '🏮 שלום שף! שלח כאן הזמנת חבר מוואטסאפ (למשל "הזמנה מדנה: ראמן שויו + גיוזה") ודנה תיכנס מיד לדוכן שלך כלקוחת VIP לטיפ ×2!',
+  },
+];
+
+function pushFloat(text: string, color: string, xPct: number, yPct: number): void {
+  floatingFeedbacks.push({
+    id: `flt-${Date.now()}-${Math.random()}`,
+    text,
+    color,
+    xPct,
+    yPct,
+    createdAt: performance.now(),
+  });
+}
+
+function formatClock(sec: number): string {
+  const s = Math.ceil(sec);
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+}
+
+function canCustomerBeServedNow(slotIndex: number): boolean {
+  const c = state.customers[slotIndex];
+  if (!c || c.mood === 'delighted' || c.mood === 'leaving' || state.tray.length === 0) return false;
+  return state.tray.some((t) =>
+    c.items.some((o) => {
+      if (o.served || o.dish !== t.dish) return false;
+      if (o.requiredToppings && o.requiredToppings.length > 0) {
+        const have = t.toppings ?? [];
+        return o.requiredToppings.every((r) => have.includes(r));
+      }
+      return true;
+    }),
+  );
+}
+
+function escapeHtml(raw: string): string {
+  return raw
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;');
+}
+
+function render(): void {
+  const root = document.getElementById('app');
+  if (!root) return;
+  const t = TRANSLATIONS[locale];
+  document.documentElement.lang = locale;
+  document.documentElement.dir = t.dir;
+
+  const urgentTimer = state.phase === 'playing' && state.timeRemainingSec <= 15;
+  const comboHot = state.combo >= 2;
+
+  // Customers HTML
+  const customersHtml = state.customers
+    .map((c, idx) => {
+      if (!c) {
+        return `<div class="customer-slot empty" data-slot="${idx}"></div>`;
+      }
+      const canServe = canCustomerBeServedNow(idx);
+      const patiencePct = Math.round(c.patience * 100);
+      const patienceColor = c.patience > 0.55 ? '#10b981' : c.patience > 0.28 ? '#f59e0b' : '#ef4444';
+      const vipBanner = c.isVip
+        ? `<div class="vip-ribbon">${c.vipSource === 'whatsapp-friend' ? '💬 VIP מוואטסאפ ×2' : '⭐ מבקר יומי ×2'}</div>`
+        : '';
+
+      const itemsHtml = c.items
+        .map((item) => {
+          const tops = (item.requiredToppings ?? []).map((tp) => `<span>${TOPPING_ICONS[tp]}</span>`).join('');
+          return `
+            <div class="order-dish-chip ${item.served ? 'served' : ''}">
+              ${item.served ? '<span class="served-check">✓</span>' : ''}
+              <img src="${DISH_SPRITES[item.dish]}" alt="${escapeHtml(t.dishes[item.dish])}" />
+              <span class="order-dish-name">${escapeHtml(t.dishes[item.dish])}</span>
+              ${tops ? `<div class="order-toppings">${tops}</div>` : ''}
+            </div>
+          `;
+        })
+        .join('');
+
+      return `
+        <div class="customer-slot ${canServe ? 'can-serve' : ''} ${c.isVip ? 'vip' : ''} ${c.mood}" data-serve-slot="${idx}">
+          <div class="order-bubble">
+            ${vipBanner}
+            <div class="order-items-row">${itemsHtml}</div>
+            <div class="patience-track">
+              <div class="patience-fill" data-patience-slot="${idx}" style="width:${patiencePct}%;background:${patienceColor};"></div>
+            </div>
+          </div>
+          <div class="customer-sprite-wrap" style="opacity:${c.mood === 'leaving' ? 0.45 : 1};">
+            <img class="customer-sprite" src="${CUSTOMER_SPRITES[c.archetype]}" alt="${escapeHtml(c.name)}" />
+            <span class="customer-name-tag">${escapeHtml(c.name)}</span>
+          </div>
+        </div>
+      `;
+    })
+    .join('');
+
+  // Serving Tray HTML
+  const trayHtml =
+    state.tray.length === 0
+      ? `<span style="color:#fde68a;font-size:12px;opacity:0.85;">${escapeHtml(t.serveHint)}</span>`
+      : state.tray
+          .map((item) => {
+            const tops = (item.toppings ?? []).map((tp) => TOPPING_ICONS[tp]).join('');
+            return `
+              <div class="tray-item ${state.selectedTrayId === item.id ? 'selected' : ''}" data-select-tray="${item.id}">
+                <img src="${DISH_SPRITES[item.dish]}" alt="${escapeHtml(t.dishes[item.dish])}" />
+                <div class="tray-item-info">
+                  <span>${escapeHtml(t.dishes[item.dish])} ${item.perfectBonus ? '✨' : ''}</span>
+                  ${tops ? `<span style="font-size:11px;">${tops}</span>` : ''}
+                </div>
+                <button class="tray-discard" data-discard-tray="${item.id}" title="Discard">×</button>
+              </div>
+            `;
+          })
+          .join('');
+
+  // Grill Slots HTML
+  const grillHtml = state.grill
+    .map((g) => {
+      const pct = Math.min(100, Math.round(g.progress * 100));
+      const barCol = g.stage === 'perfect' ? '#fde047' : g.stage === 'burnt' ? '#78716c' : '#fb923c';
+      const label =
+        g.stage === 'empty'
+          ? locale === 'he'
+            ? '+ שים שיפוד'
+            : '+ Grill'
+          : g.stage === 'perfect'
+            ? locale === 'he'
+              ? '✨ זהוב! הוצא!'
+              : '✨ Pull!'
+            : g.stage === 'burnt'
+              ? locale === 'he'
+                ? '💨 נשרף (זרוק)'
+                : '💨 Toss'
+              : locale === 'he'
+                ? '🔥 צולה...'
+                : '🔥 Sizzling';
+      return `
+        <button class="grill-slot ${g.stage}" data-grill="${g.index}">
+          ${g.stage === 'empty' ? '<span style="font-size:24px;">🍢</span>' : `<img src="${DISH_SPRITES.yakitori}" alt="Yakitori" />`}
+          <span>${label}</span>
+          ${g.stage !== 'empty' ? `<div class="mini-bar"><div class="mini-bar-fill" data-grill-bar="${g.index}" style="width:${pct}%;background:${barCol};"></div></div>` : ''}
+        </button>
+      `;
+    })
+    .join('');
+
+  // Ramen Preview HTML
+  const ramenImg = state.ramen.broth === 'spicy' ? DISH_SPRITES['spicy-ramen'] : DISH_SPRITES['shoyu-ramen'];
+  const ramenReady = state.ramen.hasBowl && state.ramen.broth !== null && state.ramen.hasNoodles;
+  const ramenToppingsIcons = state.ramen.toppings.map((tp) => TOPPING_ICONS[tp]).join(' ');
+
+  // Steamer + Matcha HTML
+  const sidesHtml = `
+    ${state.steamer
+      .map((s) => {
+        const pct = Math.round(s.progress * 100);
+        const label =
+          s.state === 'empty'
+            ? locale === 'he'
+              ? 'אדה גיוזה'
+              : 'Steam'
+            : s.state === 'ready'
+              ? locale === 'he'
+                ? '✨ מוכן!'
+                : '✨ Ready!'
+              : `${pct}%`;
+        return `
+          <button class="side-slot ${s.state}" data-steamer="${s.index}">
+            <img src="${DISH_SPRITES.gyoza}" alt="Gyoza" style="opacity:${s.state === 'empty' ? 0.55 : 1};" />
+            <span data-steamer-label="${s.index}">${label}</span>
+            ${s.state === 'cooking' ? `<div class="mini-bar"><div class="mini-bar-fill" data-steamer-bar="${s.index}" style="width:${pct}%;background:#10b981;"></div></div>` : ''}
+          </button>
+        `;
+      })
+      .join('')}
+    <button class="side-slot ${state.drink.state}" data-drink="1">
+      <img src="${DISH_SPRITES.matcha}" alt="Matcha" style="opacity:${state.drink.state === 'empty' ? 0.55 : 1};" />
+      <span data-drink-label="1">${
+        state.drink.state === 'empty'
+          ? locale === 'he'
+            ? 'מזוג מאצ׳ה'
+            : 'Pour Tea'
+          : state.drink.state === 'ready'
+            ? locale === 'he'
+              ? '✨ מוכן!'
+              : '✨ Ready!'
+            : `${Math.round(state.drink.progress * 100)}%`
+      }</span>
+      ${state.drink.state === 'pouring' ? `<div class="mini-bar"><div class="mini-bar-fill" data-drink-bar="1" style="width:${Math.round(state.drink.progress * 100)}%;background:#22c55e;"></div></div>` : ''}
+    </button>
+  `;
+
+  // Floating feedback popups
+  const now = performance.now();
+  const floatsHtml = floatingFeedbacks
+    .filter((f) => now - f.createdAt < 1050)
+    .map(
+      (f) =>
+        `<div class="float-msg" style="left:${f.xPct}%;top:${f.yPct}%;color:${f.color};">${escapeHtml(f.text)}</div>`,
+    )
+    .join('');
+
+  // Modal overlays
+  let modalHtml = '';
+  if (state.phase === 'title') {
+    const rivalBox = state.rival
+      ? `<div class="stat-box" style="background:#dcfce7;border-color:#16a34a;">
+           <span>⚔️ ${locale === 'he' ? `אתגר מ-${escapeHtml(state.rival.name)}` : `Challenge from ${escapeHtml(state.rival.name)}`}</span>
+           <strong>🪙 $${state.rival.coins} (${'⭐'.repeat(state.rival.stars)})</strong>
+         </div>`
+      : '';
+    modalHtml = `
+      <div class="modal-backdrop">
+        <div class="modal-card">
+          <div class="hero-showcase">
+            <img src="${CUSTOMER_SPRITES.fox}" alt="Fox" />
+            <img src="${CUSTOMER_SPRITES.grandma}" alt="Grandma" />
+            <img src="${CUSTOMER_SPRITES.critic}" alt="Critic" />
+          </div>
+          <h1 class="modal-title">🏮 ${escapeHtml(t.title)}</h1>
+          <p class="modal-sub">${escapeHtml(t.subtitle)}</p>
+          ${rivalBox}
+          <div class="stats-grid">
+            <div class="stat-box"><span>🔥 ${locale === 'he' ? 'צלייה מושלמת' : 'Perfect Sizzle'}</span><strong>+25% טיפ</strong></div>
+            <div class="stat-box"><span>💬 ${locale === 'he' ? 'חברים מוואטסאפ' : 'WhatsApp VIPs'}</span><strong>×2 רווח</strong></div>
+          </div>
+          <button class="cta-btn" data-action="start">${escapeHtml(t.startShift)}</button>
+          <div style="display:flex;gap:8px;justify-content:center;">
+            <button class="hud-btn wa-btn" data-action="open-wa">${escapeHtml(t.whatsappBtn)}</button>
+            <button class="hud-btn" data-action="toggle-lang">🌐 ${locale === 'he' ? 'English' : 'עברית'}</button>
+          </div>
+        </div>
+      </div>
+    `;
+  } else if (state.phase === 'summary' && state.lastSummary) {
+    const sum = state.lastSummary;
+    const share = buildNightShareCard(sum, 'Chef', window.location.origin, locale);
+    const starsStr = '⭐'.repeat(sum.stars) + '☆'.repeat(5 - sum.stars);
+    const rivalResult =
+      sum.beatRival === true
+        ? `<div class="stat-box" style="background:#dcfce7;border-color:#16a34a;"><strong>🏆 ${locale === 'he' ? 'עקפת את השיא של החבר!' : 'You beat your rival!'}</strong></div>`
+        : sum.beatRival === false && state.rival
+          ? `<div class="stat-box"><span>${locale === 'he' ? `היעד של ${escapeHtml(state.rival.name)}: $${state.rival.coins}` : `${escapeHtml(state.rival.name)}'s target: $${state.rival.coins}`}</span></div>`
+          : '';
+    modalHtml = `
+      <div class="modal-backdrop">
+        <div class="modal-card">
+          <h2 class="modal-title">🌙 ${escapeHtml(t.summaryTitle)} #${sum.day}</h2>
+          <div style="text-align:center;font-size:30px;letter-spacing:4px;">${starsStr}</div>
+          ${rivalResult}
+          <div class="stats-grid">
+            <div class="stat-box"><span>🪙 ${locale === 'he' ? 'הכנסות הלילה' : 'Night Earnings'}</span><strong>$${sum.coinsEarned}</strong></div>
+            <div class="stat-box"><span>✨ ${locale === 'he' ? 'טיפים בצנצנת' : 'Tips Jar'}</span><strong>$${sum.tipsEarned}</strong></div>
+            <div class="stat-box"><span>🍜 ${locale === 'he' ? 'לקוחות מרוצים' : 'Guests Served'}</span><strong>${sum.customersServed}</strong></div>
+            <div class="stat-box"><span>🔥 ${locale === 'he' ? 'קומבו שיא' : 'Max Combo'}</span><strong>×${sum.maxCombo}</strong></div>
+          </div>
+          <a class="cta-btn whatsapp" href="${share.waUrl}" target="_blank" rel="noopener noreferrer">${escapeHtml(t.shareBtn)}</a>
+          <div style="display:flex;gap:8px;">
+            <button class="cta-btn secondary" style="flex:1;" data-action="open-shop">${escapeHtml(t.openShop)} (🪙 $${state.coins})</button>
+            <button class="cta-btn" style="flex:1;" data-action="next-night">${escapeHtml(t.nextNight)}</button>
+          </div>
+        </div>
+      </div>
+    `;
+  } else if (showShopModal) {
+    const upgradesHtml = UPGRADE_CATALOG.map((u) => {
+      const owned = state.upgrades[u.id];
+      const info = t.upgrades[u.id];
+      const canBuy = !owned && state.coins >= u.cost;
+      return `
+        <div class="upgrade-row">
+          <div>
+            <div style="font-weight:900;font-size:14px;">${u.icon} ${escapeHtml(info.name)}</div>
+            <div style="font-size:12px;color:#78350f;">${escapeHtml(info.desc)}</div>
+          </div>
+          <button class="hud-btn" data-buy-upgrade="${u.id}" ${owned || !canBuy ? 'disabled' : ''} style="opacity:${owned || !canBuy ? 0.6 : 1};">
+            ${owned ? escapeHtml(t.owned) : `${escapeHtml(t.buy)} · $${u.cost}`}
+          </button>
+        </div>
+      `;
+    }).join('');
+    modalHtml = `
+      <div class="modal-backdrop" data-close-modal="1">
+        <div class="modal-card">
+          <h2 class="modal-title">${escapeHtml(t.shopTitle)}</h2>
+          <p class="modal-sub">🪙 ${locale === 'he' ? 'יתרה בארנק:' : 'Wallet:'} <strong>$${state.coins}</strong></p>
+          <div class="upgrade-list">${upgradesHtml}</div>
+          <button class="cta-btn secondary" data-action="close-modals">${escapeHtml(t.close)}</button>
+        </div>
+      </div>
+    `;
+  } else if (showWhatsAppModal) {
+    const inviteUrl = buildFriendVipOrderInviteUrl('Chef', window.location.origin, locale);
+    const msgsHtml = waMessages
+      .map((m) => `<div class="wa-bubble ${m.sender}">${escapeHtml(m.text)}</div>`)
+      .join('');
+    const chipsHtml = t.whatsapp.quickExamples
+      .map((ex) => `<button class="quick-chip" data-wa-example="${escapeHtml(ex)}">${escapeHtml(ex)}</button>`)
+      .join('');
+    modalHtml = `
+      <div class="modal-backdrop" data-close-modal="1">
+        <div class="modal-card">
+          <h2 class="modal-title">${escapeHtml(t.whatsapp.modalTitle)}</h2>
+          <p class="modal-sub">${escapeHtml(t.whatsapp.modalSubtitle)}</p>
+          <div class="wa-chat-log">${msgsHtml}</div>
+          <div class="quick-chips">${chipsHtml}</div>
+          <form class="wa-input-row" id="waForm">
+            <input id="waInput" type="text" placeholder="${escapeHtml(t.whatsapp.placeholder)}" autocomplete="off" />
+            <button type="submit" class="hud-btn wa-btn">${escapeHtml(t.whatsapp.sendBtn)}</button>
+          </form>
+          <div class="upgrade-row" style="background:#f0fdf4;border-color:#22c55e;">
+            <span style="font-size:12px;font-weight:700;">${escapeHtml(t.whatsapp.optInLabel)} (${alertPrefs.sentTodayCount}/${MAX_PROACTIVE_WA_ALERTS_PER_DAY})</span>
+            <button class="hud-btn ${alertPrefs.optedIn ? 'wa-btn' : ''}" data-action="toggle-optin">
+              ${alertPrefs.optedIn ? escapeHtml(t.whatsapp.optInActive) : escapeHtml(t.whatsapp.optInOff)}
+            </button>
+          </div>
+          <a class="cta-btn whatsapp" href="${inviteUrl}" target="_blank" rel="noopener noreferrer">${escapeHtml(t.whatsapp.inviteFriendOrderBtn)}</a>
+          <button class="cta-btn secondary" data-action="close-modals">${escapeHtml(t.close)}</button>
+        </div>
+      </div>
+    `;
+  }
+
+  root.innerHTML = `
+    <div class="top-hud">
+      <div class="hud-group">
+        <div class="hud-pill">🏮 ${escapeHtml(t.dayLabel)} ${state.day}</div>
+        <div class="hud-pill ${urgentTimer ? 'timer-urgent' : ''}" id="clockPill">⏱ ${formatClock(state.timeRemainingSec)}</div>
+        <div class="hud-pill">🪙 $${state.coins}</div>
+        ${state.combo > 0 ? `<div class="hud-pill ${comboHot ? 'combo-hot' : ''}">🔥 ${escapeHtml(t.comboLabel)} ×${state.combo}</div>` : ''}
+      </div>
+      <div class="hud-group">
+        <button class="hud-btn wa-btn" data-action="open-wa">
+          ${escapeHtml(t.whatsappBtn)}
+          ${state.vipQueue.length > 0 ? `<span class="vip-badge-count">${state.vipQueue.length}</span>` : ''}
+        </button>
+        <button class="hud-btn" data-action="open-shop">✨ ${locale === 'he' ? 'שדרוגים' : 'Shop'}</button>
+        <button class="hud-btn" data-action="toggle-lang">🌐 ${locale === 'he' ? 'EN' : 'עב'}</button>
+        <button class="hud-btn" data-action="toggle-mute">${audio.muted ? '🔇' : '🔊'}</button>
+      </div>
+    </div>
+
+    <section class="street-scene">
+      <div class="street-glow"></div>
+      <div class="customers-row">${customersHtml}</div>
+      <div class="tip-jar-widget ${jarJiggleTimer > 0 ? 'jiggle' : ''}">
+        <img src="/assets/prop-tip-jar.png" alt="Tip Jar" />
+        <span class="tip-jar-label">+$${state.nightTips}</span>
+      </div>
+      <div class="floating-layer">${floatsHtml}</div>
+    </section>
+
+    <section class="counter-scene">
+      <div class="tray-strip">
+        <span class="tray-label">${escapeHtml(t.trayTitle)}</span>
+        <div class="tray-slots">${trayHtml}</div>
+      </div>
+
+      <div class="stations-grid">
+        <div class="station-card">
+          <div class="station-header"><span>${escapeHtml(t.grillTitle)}</span></div>
+          <div class="grill-bed">${grillHtml}</div>
+        </div>
+
+        <div class="station-card">
+          <div class="station-header">
+            <span>${escapeHtml(t.ramenTitle)}</span>
+            <button class="prep-btn" style="flex:0;padding:2px 8px;font-size:11px;" data-ramen-clear="1">${escapeHtml(t.trashBtn)}</button>
+          </div>
+          <div class="ramen-workbench">
+            <div class="ramen-preview">
+              ${
+                state.ramen.hasBowl
+                  ? `<img src="${ramenImg}" alt="Ramen" style="opacity:${state.ramen.broth && state.ramen.hasNoodles ? 1 : 0.65};" />
+                     <span style="font-size:11px;font-weight:800;">${state.ramen.broth ? (state.ramen.broth === 'spicy' ? '🌶️' : '🍲') : '🥣'} ${state.ramen.hasNoodles ? '🍜' : ''} ${ramenToppingsIcons}</span>`
+                  : `<span style="font-size:28px;opacity:0.45;">🥣</span><span style="font-size:11px;color:#78350f;">${locale === 'he' ? 'בחר מרק + אטריות' : 'Pick broth + noodles'}</span>`
+              }
+            </div>
+            <div class="ramen-steps">
+              <div class="step-row">
+                <button class="prep-btn ${state.ramen.broth === 'shoyu' ? 'active' : ''}" data-ramen-broth="shoyu">${escapeHtml(t.shoyuBtn)}</button>
+                <button class="prep-btn ${state.ramen.broth === 'spicy' ? 'active' : ''}" data-ramen-broth="spicy" ${state.upgrades['spicy-broth'] ? '' : 'disabled'}>
+                  ${escapeHtml(t.spicyBtn)} ${state.upgrades['spicy-broth'] ? '' : '🔒'}
+                </button>
+                <button class="prep-btn ${state.ramen.hasNoodles ? 'active' : ''}" data-ramen-noodles="1">${escapeHtml(t.noodlesBtn)}</button>
+              </div>
+              <div class="step-row">
+                <button class="prep-btn ${state.ramen.toppings.includes('egg') ? 'active' : ''}" data-ramen-top="egg">${escapeHtml(t.toppings.egg)}</button>
+                <button class="prep-btn ${state.ramen.toppings.includes('chashu') ? 'active' : ''}" data-ramen-top="chashu">${escapeHtml(t.toppings.chashu)}</button>
+                <button class="prep-btn ${state.ramen.toppings.includes('scallions') ? 'active' : ''}" data-ramen-top="scallions">${escapeHtml(t.toppings.scallions)}</button>
+              </div>
+              <button class="prep-btn primary" data-ramen-plate="1" ${ramenReady ? '' : 'disabled'}>${escapeHtml(t.plateRamenBtn)}</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="station-card">
+          <div class="station-header"><span>${escapeHtml(t.steamerTitle)} & ${escapeHtml(t.drinkTitle)}</span></div>
+          <div class="sides-grid">${sidesHtml}</div>
+        </div>
+      </div>
+    </section>
+
+    ${modalHtml}
+  `;
+
+  bindEvents(root);
+}
+
+function handleIncomingWhatsAppMessage(rawText: string): void {
+  waMessages.push({ sender: 'user', text: rawText });
+  const parsed = parseWhatsAppIncomingText(rawText, locale);
+  if (parsed.type === 'opt-in') {
+    alertPrefs.optedIn = true;
+    const sent = canSendRareVipAlert(alertPrefs, todaySeedString())
+      ? recordRareVipAlertSent(alertPrefs, todaySeedString())
+      : false;
+    waMessages.push({
+      sender: 'bot',
+      text:
+        locale === 'he'
+          ? `🔔 התראות הופעלו! (${alertPrefs.sentTodayCount}/${MAX_PROACTIVE_WA_ALERTS_PER_DAY} היום${sent ? ' — התראת אישור נרשמה' : ''}). שלח "הסר" בכל עת לביטול.`
+          : `🔔 Opt-In alerts enabled (${alertPrefs.sentTodayCount}/${MAX_PROACTIVE_WA_ALERTS_PER_DAY} today). Reply "stop" anytime.`,
+    });
+  } else if (parsed.type === 'opt-out') {
+    alertPrefs.optedIn = false;
+    waMessages.push({
+      sender: 'bot',
+      text: locale === 'he' ? '🔕 הוסרת מהתראות וואטסאפ.' : '🔕 Unsubscribed from WhatsApp alerts.',
+    });
+  } else if (parsed.type === 'vip-order') {
+    // Unlock spicy broth if a friend explicitly requests spicy ramen in simulator so it's always servable!
+    if (parsed.items.includes('spicy-ramen') && !state.upgrades['spicy-broth']) {
+      state.upgrades['spicy-broth'] = true;
+    }
+    queueWhatsAppVipOrder(state, parsed.friendName, parsed.items, parsed.rawText);
+    const dishList = parsed.items.map((d) => TRANSLATIONS[locale].dishes[d]).join(' + ');
+    waMessages.push({
+      sender: 'bot',
+      text:
+        locale === 'he'
+          ? `✨ ${parsed.friendName} בדרך לדוכן שלך כלקוח VIP (×2 רווח)! הזמנה: ${dishList}`
+          : `✨ ${parsed.friendName} is walking up to your stall as a ×2 VIP guest! Order: ${dishList}`,
+    });
+    audio.playBell();
+  } else {
+    waMessages.push({ sender: 'bot', text: parsed.reply });
+  }
+  render();
+}
+
+function bindEvents(root: HTMLElement): void {
+  root.querySelector('[data-action="start"]')?.addEventListener('click', () => {
+    audio.playBell();
+    startNightShift(state, locale);
+    render();
+  });
+
+  root.querySelector('[data-action="next-night"]')?.addEventListener('click', () => {
+    state.day += 1;
+    audio.playBell();
+    startNightShift(state, locale);
+    render();
+  });
+
+  root.querySelectorAll('[data-action="open-shop"]').forEach((btn) =>
+    btn.addEventListener('click', () => {
+      showWhatsAppModal = false;
+      showShopModal = true;
+      render();
+    }),
+  );
+
+  root.querySelectorAll('[data-action="open-wa"]').forEach((btn) =>
+    btn.addEventListener('click', () => {
+      showShopModal = false;
+      showWhatsAppModal = true;
+      render();
+    }),
+  );
+
+  root.querySelectorAll('[data-action="close-modals"]').forEach((btn) =>
+    btn.addEventListener('click', () => {
+      showShopModal = false;
+      showWhatsAppModal = false;
+      render();
+    }),
+  );
+
+  root.querySelector('[data-close-modal="1"]')?.addEventListener('click', (e) => {
+    if (e.target === e.currentTarget) {
+      showShopModal = false;
+      showWhatsAppModal = false;
+      render();
+    }
+  });
+
+  root.querySelector('[data-action="toggle-lang"]')?.addEventListener('click', () => {
+    locale = locale === 'he' ? 'en' : 'he';
+    render();
+  });
+
+  root.querySelector('[data-action="toggle-mute"]')?.addEventListener('click', () => {
+    audio.muted = !audio.muted;
+    render();
+  });
+
+  root.querySelector('[data-action="toggle-optin"]')?.addEventListener('click', () => {
+    alertPrefs.optedIn = !alertPrefs.optedIn;
+    render();
+  });
+
+  // Grill slots
+  root.querySelectorAll<HTMLElement>('[data-grill]').forEach((el) => {
+    el.addEventListener('click', () => {
+      const idx = Number(el.dataset.grill);
+      const res = tapGrillSlot(state, idx);
+      if (res === 'placed') audio.playSizzle();
+      else if (res === 'plated-perfect') {
+        audio.playBell();
+        pushFloat(TRANSLATIONS[locale].perfectLabel, '#fde047', 24 + idx * 10, 74);
+      } else if (res === 'trashed-burnt') {
+        audio.playBurn();
+      }
+      render();
+    });
+  });
+
+  // Steamer slots
+  root.querySelectorAll<HTMLElement>('[data-steamer]').forEach((el) => {
+    el.addEventListener('click', () => {
+      const idx = Number(el.dataset.steamer);
+      const res = tapSteamerSlot(state, idx);
+      if (res === 'started') audio.playPop(460);
+      else if (res === 'plated') audio.playBell();
+      render();
+    });
+  });
+
+  // Matcha dispenser
+  root.querySelector('[data-drink]')?.addEventListener('click', () => {
+    const res = tapDrinkDispenser(state);
+    if (res === 'started') audio.playPop(620);
+    else if (res === 'plated') audio.playBell();
+    render();
+  });
+
+  // Ramen assembly
+  root.querySelectorAll<HTMLElement>('[data-ramen-broth]').forEach((el) => {
+    el.addEventListener('click', () => {
+      const broth = el.dataset.ramenBroth as 'shoyu' | 'spicy';
+      if (ramenSetBroth(state, broth)) audio.playPop(420);
+      render();
+    });
+  });
+
+  root.querySelector('[data-ramen-noodles]')?.addEventListener('click', () => {
+    if (ramenAddNoodles(state)) audio.playPop(540);
+    render();
+  });
+
+  root.querySelectorAll<HTMLElement>('[data-ramen-top]').forEach((el) => {
+    el.addEventListener('click', () => {
+      const top = el.dataset.ramenTop as RamenTopping;
+      if (ramenToggleTopping(state, top)) audio.playPop(680);
+      render();
+    });
+  });
+
+  root.querySelector('[data-ramen-clear]')?.addEventListener('click', () => {
+    ramenClear(state);
+    audio.playBurn();
+    render();
+  });
+
+  root.querySelector('[data-ramen-plate]')?.addEventListener('click', () => {
+    if (ramenPlateToTray(state) === 'plated') {
+      audio.playBell();
+    }
+    render();
+  });
+
+  // Serving tray
+  root.querySelectorAll<HTMLElement>('[data-select-tray]').forEach((el) => {
+    el.addEventListener('click', () => {
+      state.selectedTrayId = el.dataset.selectTray ?? null;
+      audio.playPop(600);
+      render();
+    });
+  });
+
+  root.querySelectorAll<HTMLElement>('[data-discard-tray]').forEach((el) => {
+    el.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const id = el.dataset.discardTray;
+      if (id) discardTrayItem(state, id);
+      audio.playBurn();
+      render();
+    });
+  });
+
+  // Serve customers
+  root.querySelectorAll<HTMLElement>('[data-serve-slot]').forEach((el) => {
+    el.addEventListener('click', () => {
+      const idx = Number(el.dataset.serveSlot);
+      const res = serveCustomer(state, idx);
+      if (res.served) {
+        audio.playCoinServe(res.combo);
+        jarJiggleTimer = 0.45;
+        const xPct = 20 + idx * 30;
+        pushFloat(
+          `+$${res.coinsAwarded} ${res.isVip ? '⭐VIP!' : ''}${res.combo >= 2 ? ` 🔥×${res.combo}` : ''}`,
+          '#fde047',
+          xPct,
+          36,
+        );
+        render();
+      }
+    });
+  });
+
+  // Upgrade shop purchase
+  root.querySelectorAll<HTMLElement>('[data-buy-upgrade]').forEach((el) => {
+    el.addEventListener('click', () => {
+      const id = el.dataset.buyUpgrade as keyof GameState['upgrades'];
+      if (buyUpgrade(state, id)) {
+        audio.playCoinServe(5);
+        render();
+      }
+    });
+  });
+
+  // WhatsApp simulator form & quick chips
+  root.querySelector('#waForm')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const input = root.querySelector<HTMLInputElement>('#waInput');
+    if (input && input.value.trim()) {
+      handleIncomingWhatsAppMessage(input.value.trim());
+    }
+  });
+
+  root.querySelectorAll<HTMLElement>('[data-wa-example]').forEach((el) => {
+    el.addEventListener('click', () => {
+      const txt = el.dataset.waExample;
+      if (txt) handleIncomingWhatsAppMessage(txt);
+    });
+  });
+}
+
+function updateLiveMeters(): void {
+  const clockEl = document.getElementById('clockPill');
+  if (clockEl) {
+    clockEl.textContent = `⏱ ${formatClock(state.timeRemainingSec)}`;
+    clockEl.classList.toggle('timer-urgent', state.timeRemainingSec <= 15);
+  }
+
+  for (let i = 0; i < state.customers.length; i++) {
+    const c = state.customers[i];
+    if (!c) continue;
+    const fill = document.querySelector<HTMLElement>(`[data-patience-slot="${i}"]`);
+    if (fill) {
+      fill.style.width = `${Math.round(c.patience * 100)}%`;
+      fill.style.background = c.patience > 0.55 ? '#10b981' : c.patience > 0.28 ? '#f59e0b' : '#ef4444';
+    }
+  }
+
+  for (const g of state.grill) {
+    if (g.stage === 'empty') continue;
+    const bar = document.querySelector<HTMLElement>(`[data-grill-bar="${g.index}"]`);
+    if (bar) {
+      bar.style.width = `${Math.min(100, Math.round(g.progress * 100))}%`;
+    }
+  }
+
+  for (const s of state.steamer) {
+    if (s.state !== 'cooking') continue;
+    const pct = Math.round(s.progress * 100);
+    const bar = document.querySelector<HTMLElement>(`[data-steamer-bar="${s.index}"]`);
+    const lbl = document.querySelector<HTMLElement>(`[data-steamer-label="${s.index}"]`);
+    if (bar) bar.style.width = `${pct}%`;
+    if (lbl) lbl.textContent = `${pct}%`;
+  }
+
+  if (state.drink.state === 'pouring') {
+    const pct = Math.round(state.drink.progress * 100);
+    const bar = document.querySelector<HTMLElement>('[data-drink-bar="1"]');
+    const lbl = document.querySelector<HTMLElement>('[data-drink-label="1"]');
+    if (bar) bar.style.width = `${pct}%`;
+    if (lbl) lbl.textContent = `${pct}%`;
+  }
+}
+
+function getStructuralSignature(): string {
+  const custSig = state.customers.map((c) => (c ? `${c.id}:${c.mood}:${c.items.map((o) => o.served ? '1' : '0').join('')}` : '-')).join('|');
+  const grillSig = state.grill.map((g) => g.stage).join(',');
+  const steamSig = state.steamer.map((s) => s.state).join(',');
+  return `${state.phase}|${custSig}|${grillSig}|${steamSig}|${state.drink.state}|${state.combo}|${state.vipQueue.length}`;
+}
+
+// Main game loop: 60fps in-place meter updates + full DOM render ONLY when structure changes
+let lastFrameTime = performance.now();
+let prevSig = '';
+
+function tick(now: number): void {
+  const dtSec = Math.min((now - lastFrameTime) / 1000, 0.1);
+  lastFrameTime = now;
+
+  if (jarJiggleTimer > 0) {
+    jarJiggleTimer = Math.max(0, jarJiggleTimer - dtSec);
+  }
+
+  if (state.phase === 'playing' && !showShopModal && !showWhatsAppModal) {
+    const ev = stepGame(state, dtSec, locale);
+    if (ev.grillReady.length > 0 || ev.steamerReady.length > 0 || ev.drinkReady) {
+      audio.playBell();
+    }
+    if (ev.grillBurnt.length > 0) {
+      audio.playBurn();
+      pushFloat(TRANSLATIONS[locale].burntLabel, '#f87171', 28, 74);
+    }
+    if (ev.shiftEnded) {
+      audio.playCoinServe(6);
+      prevSig = getStructuralSignature();
+      render();
+    } else {
+      const sig = getStructuralSignature();
+      if (sig !== prevSig) {
+        prevSig = sig;
+        render();
+      } else {
+        updateLiveMeters();
+      }
+    }
+  }
+
+  requestAnimationFrame(tick);
+}
+
+prevSig = getStructuralSignature();
+render();
+requestAnimationFrame(tick);

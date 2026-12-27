@@ -1,0 +1,22 @@
+---
+description: agent-org squad routing for Lancelotech/night-market-chef (which subagent owns which files, and the delivery loop).
+alwaysApply: true
+---
+
+# agent-org routing — `Lancelotech/night-market-chef`
+
+Delegate implementation to the owning squad subagent instead of editing its files directly.
+
+| Squad subagent | Operates as | Owns |
+| --- | --- | --- |
+| `/squad-cooking-core` | Squad Cooking Core — Tactile Grill, Ramen Assembly & Upgrades | `src/game/**` |
+| `/squad-whatsapp-social` | Squad WhatsApp Social — Daily Shift Seed, VIP Friend Orders & 40-Language i18n | `src/whatsapp/**`, `src/i18n/**` |
+| `/squad-delta` | Squad Delta — Illustrated Night Market Stall UI & Assets | `src/ui/**`, `src/main.ts`, `index.html`, `public/**` |
+| `/squad-zeta` | Squad Zeta — Packaging, Capacitor Mobile & Multi-Store Releases | `package.json`, `tsconfig.json`, `vite.config.ts`, `capacitor.config.ts`, `README.md` |
+| `/squad-theta` | Squad Theta — Automated Cooking & WhatsApp Verification | `tests/**` |
+
+## Delivery loop
+1. Route by changed paths using the table above. A change that spans two squads is split into one slice per squad. Keep every slice at or below 350 net LOC.
+2. The owning squad subagent implements inside its own globs only.
+3. `/internal-qa-tester` verifies the finished slice.
+4. `/external-adversarial-auditor` reviews the diff before it is proposed for merge, applying the enabled lenses: `/audit-lens-anti-slop-ui`, `/audit-lens-contracts-data`, `/audit-lens-financial-unit-economics`, `/audit-lens-legal-privacy-compliance`, `/audit-lens-lifecycle-conversion-retention`, `/audit-lens-logic-concurrency`, `/audit-lens-mobile-platform-craft`, `/audit-lens-performance-scalability`, `/audit-lens-product-ux-a11y`, `/audit-lens-runtime-observability`, `/audit-lens-security`, `/audit-lens-supply-chain-redteam`, `/audit-lens-test-quality`.
