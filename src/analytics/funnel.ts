@@ -150,6 +150,31 @@ export class ViabilityFunnelTracker {
           ...params,
         });
       }
+      const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
+      const endpoint =
+        env?.VITE_TELEMETRY_ENDPOINT?.trim() ||
+        (window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost'
+          ? 'http://127.0.0.1:4173/api/telemetry/ingest'
+          : '');
+      if (endpoint && typeof fetch === 'function') {
+        void fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          keepalive: true,
+          body: JSON.stringify({
+            gameId: 'night-market-chef',
+            event,
+            sessionId: this.snapshot.utm.campaign || 'nmc-session',
+            utmSource: this.snapshot.utm.source,
+            day: typeof params.day === 'number' ? params.day : undefined,
+            coins: typeof params.coins === 'number' ? params.coins : undefined,
+            rating:
+              params.rating === 'addictive' || params.rating === 'nice' || params.rating === 'needs-work'
+                ? params.rating
+                : undefined,
+          }),
+        }).catch(() => undefined);
+      }
     }
   }
 
