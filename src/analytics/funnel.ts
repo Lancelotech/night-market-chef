@@ -102,7 +102,14 @@ export class ViabilityFunnelTracker {
     }
   }
 
+  private isPortalSandbox(): boolean {
+    const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
+    const mode = (env?.VITE_PORTAL_MODE ?? '').trim().toLowerCase();
+    return mode === 'crazygames' || mode === 'poki';
+  }
+
   private injectGa4(measurementId: string): void {
+    if (this.isPortalSandbox()) return;
     if (!/^G-[A-Z0-9]+$/i.test(measurementId)) return;
     if (document.querySelector(`script[data-ga-id="${measurementId}"]`)) return;
     const s = document.createElement('script');
@@ -151,11 +158,12 @@ export class ViabilityFunnelTracker {
         });
       }
       const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
-      const endpoint =
-        env?.VITE_TELEMETRY_ENDPOINT?.trim() ||
-        (window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost'
-          ? 'http://127.0.0.1:4173/api/telemetry/ingest'
-          : '');
+      const endpoint = this.isPortalSandbox()
+        ? ''
+        : env?.VITE_TELEMETRY_ENDPOINT?.trim() ||
+          (window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost'
+            ? 'http://127.0.0.1:4173/api/telemetry/ingest'
+            : '');
       if (endpoint && typeof fetch === 'function') {
         void fetch(endpoint, {
           method: 'POST',

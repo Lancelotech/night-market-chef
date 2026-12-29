@@ -79,11 +79,24 @@ const TOPPING_ICONS: Record<RamenTopping, string> = {
   scallions: '🌿',
 };
 
-let locale: Locale = 'he';
+const PORTAL_MODE = (
+  (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_PORTAL_MODE ?? ''
+)
+  .trim()
+  .toLowerCase();
+const IS_PORTAL_BUILD = PORTAL_MODE === 'crazygames' || PORTAL_MODE === 'poki';
+
+let locale: Locale = IS_PORTAL_BUILD
+  ? 'en'
+  : typeof navigator !== 'undefined' && /^he\b/i.test(navigator.language ?? '')
+    ? 'he'
+    : 'en';
 const audio = new CozyAudioEngine();
 const funnel = new ViabilityFunnelTracker(
   window.location.search,
-  (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_GA4_MEASUREMENT_ID ?? '',
+  IS_PORTAL_BUILD
+    ? ''
+    : ((import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_GA4_MEASUREMENT_ID ?? ''),
 );
 funnel.track('page_view');
 let lastFeedbackGiven: FeedbackRating | null = null;
@@ -398,7 +411,7 @@ function render(): void {
           ${returningBanner}
           <button class="cta-btn" data-action="start">${escapeHtml(startLabel)}</button>
           <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
-            <button class="hud-btn wa-btn" data-action="open-wa">${escapeHtml(t.whatsappBtn)}</button>
+            ${IS_PORTAL_BUILD ? '' : `<button class="hud-btn wa-btn" data-action="open-wa">${escapeHtml(t.whatsappBtn)}</button>`}
             <button class="hud-btn" data-action="toggle-lang">🌐 ${locale === 'he' ? 'English' : 'עברית'}</button>
             ${state.day > 1 || state.coins > 0 ? `<button class="hud-btn" data-action="reset-save">🔄 ${locale === 'he' ? 'איפוס' : 'Reset'}</button>` : ''}
           </div>
@@ -417,11 +430,15 @@ function render(): void {
           : '';
     const feedbackBlock = lastFeedbackGiven
       ? `<div class="feedback-pulse" style="background:#dcfce7;border-color:#16a34a;">
-           <span style="font-size:13px;font-weight:800;color:#14532d;">${locale === 'he' ? '🙏 תודה על הפידבק! רוצה לשלוח הערה קצרה?' : '🙏 Thanks! Want to drop a quick note?'}</span>
-           <div class="feedback-btns">
+           <span style="font-size:13px;font-weight:800;color:#14532d;">${locale === 'he' ? '🙏 תודה על הפידבק!' : '🙏 Thanks for your rating!'}</span>
+           ${
+             IS_PORTAL_BUILD
+               ? ''
+               : `<div class="feedback-btns">
              <a class="hud-btn wa-btn" href="${buildFeedbackWhatsAppUrl(lastFeedbackGiven, sum.day, sum.coinsEarned, locale)}" target="_blank" rel="noopener noreferrer">💬 ${locale === 'he' ? 'הערה בוואטסאפ' : 'WhatsApp Note'}</a>
              <a class="hud-btn" href="${buildFeedbackGitHubIssueUrl(lastFeedbackGiven, sum.day, sum.coinsEarned, funnel.getSnapshot().utm.source)}" target="_blank" rel="noopener noreferrer">📝 ${locale === 'he' ? 'טופס פידבק מהיר' : 'Quick Feedback Form'}</a>
-           </div>
+           </div>`
+           }
          </div>`
       : `<div class="feedback-pulse">
            <span style="font-size:13px;font-weight:800;color:#713f12;">${locale === 'he' ? 'איך היה הסיבוב? דרג בשנייה אחת (עוזר לנו לבנות את הגרסה הבאה!):' : 'How was your shift? 1-tap feedback:'}</span>
@@ -444,7 +461,7 @@ function render(): void {
             <div class="stat-box"><span>🔥 ${locale === 'he' ? 'קומבו שיא' : 'Max Combo'}</span><strong>×${sum.maxCombo}</strong></div>
           </div>
           ${feedbackBlock}
-          <a class="cta-btn whatsapp" data-action="share-wa" href="${share.waUrl}" target="_blank" rel="noopener noreferrer">${escapeHtml(t.shareBtn)}</a>
+          ${IS_PORTAL_BUILD ? '' : `<a class="cta-btn whatsapp" data-action="share-wa" href="${share.waUrl}" target="_blank" rel="noopener noreferrer">${escapeHtml(t.shareBtn)}</a>`}
           <div style="display:flex;gap:8px;">
             <button class="cta-btn secondary" style="flex:1;" data-action="open-shop">${escapeHtml(t.openShop)} (🪙 $${state.coins})</button>
             <button class="cta-btn" style="flex:1;" data-action="next-night">${escapeHtml(t.nextNight)}</button>
@@ -529,10 +546,14 @@ function render(): void {
         ${state.combo > 0 ? `<div class="hud-pill ${comboHot ? 'combo-hot' : ''}">🔥 ×${state.combo}</div>` : ''}
       </div>
       <div class="hud-group">
-        <button class="hud-btn wa-btn" data-action="open-wa" title="${escapeHtml(t.whatsappBtn)}">
+        ${
+          IS_PORTAL_BUILD
+            ? ''
+            : `<button class="hud-btn wa-btn" data-action="open-wa" title="${escapeHtml(t.whatsappBtn)}">
           <span>💬</span><span class="hide-mobile">${escapeHtml(t.whatsappBtn.replace(/^💬\s*/, ''))}</span>
           ${state.vipQueue.length > 0 ? `<span class="vip-badge-count">${state.vipQueue.length}</span>` : ''}
-        </button>
+        </button>`
+        }
         <button class="hud-btn" data-action="open-shop" title="${escapeHtml(t.openShop)}"><span>✨</span><span class="hide-mobile">${locale === 'he' ? 'שדרוגים' : 'Shop'}</span></button>
         <button class="hud-btn" data-action="toggle-lang">🌐 <span class="hide-mobile">${locale === 'he' ? 'EN' : 'עב'}</span></button>
         <button class="hud-btn" data-action="toggle-music" title="Lo-Fi Music">${audio.musicMuted ? '🔇' : '🎵'}</button>
